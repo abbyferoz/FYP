@@ -2,6 +2,26 @@
 
 ---
 
+## O12: credential steps a scan cannot see — 2026-12-15 (local, not pushed)
+
+- `apg/generator.py`: optional `admin_signal` / `admin_noise` add a scan-visible clue
+  (WinRM 5985) to hosts holding admin sessions. Off by default; default networks are
+  byte-identical (tested against recorded hashes) and the clue never changes the attack graph.
+- `apg/lateral.py`: scan-only view, candidate credential pairs, labels from the true graph,
+  role-prior and logistic-regression baselines, metrics, threshold choice, and `augment()`
+  to add predicted steps to a scan-derived attack graph as inferred options.
+- `apg/gnn.py`: GraphSAGE link predictor in JAX + optax (PyTorch would not install here).
+- `scripts/lateral_experiment.py` (E7a–c, E7e) and `docs/results/E7_lateral.txt`; design and
+  findings in `docs/O12_LATERAL.md`, tables and figure in `docs/EXPERIMENTS.md` § E7.
+  Assume-breach helpers (`breach`, `breach_point`, `host_level`, `breach_cost`) in
+  `apg/lateral.py`. Finding: after a breach, the scan alone cuts 1/120 networks; assuming
+  every credential step needs 6.5× the fixes; a role prior's top 15% is safe on all 120 at
+  1.7×; GraphSAGE ranks better on average but plans worse.
+- `requirements-research.txt` (scikit-learn, jax, optax): only for O12; the dashboard does
+  not need it. `tests/test_lateral.py`: 26 tests (1 skips without the extras).
+
+---
+
 ## Journal manuscript draft — 2026-12-15 (local, not pushed)
 
 - `paper/sever_paper.tex`: draft research article for *Future Internet* (MDPI) on SEVER-Cut.

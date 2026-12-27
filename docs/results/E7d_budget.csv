@@ -1,0 +1,19 @@
+signal,graph,networks,all_jewels_cut,mean_fixes_full_cut,risk_left_pct_budget1,risk_left_pct_budget2
+0.0,True graph (oracle),79,79,1.304,19.961,2.478
+0.0,Scan only,79,44,1.063,40.025,34.434
+0.0,Every possible step,79,79,1.304,20.238,2.478
+0.0,"Role prior, thresholded",79,79,1.304,20.208,2.478
+0.0,"Role prior, weighted",79,79,1.304,20.208,2.478
+0.0,"Logistic regression, thresholded",79,70,1.304,23.765,8.611
+0.0,"Logistic regression, weighted",79,79,1.304,20.487,2.56
+0.0,"GraphSAGE, thresholded",79,79,1.304,20.208,2.478
+0.0,"GraphSAGE, weighted",79,79,1.304,20.208,2.478
+0.75,True graph (oracle),79,79,1.304,19.961,2.478
+0.75,Scan only,79,44,1.063,40.025,34.434
+0.75,Every possible step,79,79,1.304,20.238,2.478
+0.75,"Role prior, thresholded",79,79,1.304,20.208,2.478
+0.75,"Role prior, weighted",79,79,1.304,20.208,2.478
+0.75,"Logistic regression, thresholded",79,78,1.304,21.263,3.744
+0.75,"Logistic regression, weighted",79,79,1.304,19.997,2.478
+0.75,"GraphSAGE, thresholded",79,75,1.253,22.529,6.007
+0.75,"GraphSAGE, weighted",79,79,1.304,19.997,2.478

@@ -1,0 +1,123 @@
+E7a  Prediction quality on 120 test networks (pairs pooled; R-precision per network)
+
+     clue strength | model               | AUC-PR | ROC-AUC | R-precision | Brier
+              0.00 | Role prior          |  0.453 |   0.761 |       0.444 | 0.092
+              0.00 | Logistic regression |  0.500 |   0.765 |       0.444 | 0.093
+              0.00 | GraphSAGE           |  0.519 |   0.768 |       0.453 | 0.092
+                   | (random)            |  0.146 |   0.500 |
+              0.25 | Role prior          |  0.453 |   0.761 |       0.444 | 0.092
+              0.25 | Logistic regression |  0.561 |   0.807 |       0.532 | 0.087
+              0.25 | GraphSAGE           |  0.581 |   0.815 |       0.532 | 0.087
+                   | (random)            |  0.146 |   0.500 |
+              0.50 | Role prior          |  0.453 |   0.761 |       0.444 | 0.092
+              0.50 | Logistic regression |  0.672 |   0.865 |       0.641 | 0.073
+              0.50 | GraphSAGE           |  0.701 |   0.878 |       0.645 | 0.072
+                   | (random)            |  0.146 |   0.500 |
+              0.75 | Role prior          |  0.453 |   0.761 |       0.444 | 0.092
+              0.75 | Logistic regression |  0.797 |   0.924 |       0.762 | 0.051
+              0.75 | GraphSAGE           |  0.831 |   0.939 |       0.768 | 0.049
+                   | (random)            |  0.146 |   0.500 |
+              0.90 | Role prior          |  0.453 |   0.761 |       0.444 | 0.092
+              0.90 | Logistic regression |  0.868 |   0.962 |       0.814 | 0.036
+              0.90 | GraphSAGE           |  0.900 |   0.975 |       0.821 | 0.036
+                   | (random)            |  0.146 |   0.500 |
+
+E7b  Size generalisation at clue strength 0.75: trained on 30 workstations
+
+     test networks          | model               | AUC-PR | ROC-AUC | R-precision
+      30 ws ( 42 hosts), 40 | Role prior          |  0.454 |   0.762 |       0.447
+      30 ws ( 42 hosts), 40 | Logistic regression |  0.763 |   0.916 |       0.729
+      30 ws ( 42 hosts), 40 | GraphSAGE           |  0.789 |   0.934 |       0.734
+     100 ws (112 hosts), 40 | Role prior          |  0.336 |   0.699 |       0.369
+     100 ws (112 hosts), 40 | Logistic regression |  0.588 |   0.892 |       0.526
+     100 ws (112 hosts), 40 | GraphSAGE           |  0.610 |   0.906 |       0.532
+
+E7c  SEVER-Cut planned on different graphs, judged on the TRUE graph (test networks with a reachable crown jewel)
+
+     clue | planned on                          | all jewels cut off | fixes | risk left | risk left, 1 fix | 2 fixes
+     0.00 | True graph (oracle)                 |  79/79 (100.0%) |  1.30 |      0.0% |           19.96% |   2.48%
+     0.00 | Scan only                           |  44/79 ( 55.7%) |  1.06 |     33.6% |           40.03% |  34.43%
+     0.00 | Every possible step                 |  79/79 (100.0%) |  1.30 |      0.0% |           20.24% |   2.48%
+     0.00 | Role prior, thresholded             |  79/79 (100.0%) |  1.30 |      0.0% |           20.21% |   2.48%
+     0.00 | Role prior, weighted                |  79/79 (100.0%) |  1.30 |      0.0% |           20.21% |   2.48%
+     0.00 | Logistic regression, thresholded    |  70/79 ( 88.6%) |  1.30 |      7.4% |           23.76% |   8.61%
+     0.00 | Logistic regression, weighted       |  79/79 (100.0%) |  1.30 |      0.0% |           20.49% |   2.56%
+     0.00 | GraphSAGE, thresholded              |  79/79 (100.0%) |  1.30 |      0.0% |           20.21% |   2.48%
+     0.00 | GraphSAGE, weighted                 |  79/79 (100.0%) |  1.30 |      0.0% |           20.21% |   2.48%
+
+     0.75 | True graph (oracle)                 |  79/79 (100.0%) |  1.30 |      0.0% |           19.96% |   2.48%
+     0.75 | Scan only                           |  44/79 ( 55.7%) |  1.06 |     33.6% |           40.03% |  34.43%
+     0.75 | Every possible step                 |  79/79 (100.0%) |  1.30 |      0.0% |           20.24% |   2.48%
+     0.75 | Role prior, thresholded             |  79/79 (100.0%) |  1.30 |      0.0% |           20.21% |   2.48%
+     0.75 | Role prior, weighted                |  79/79 (100.0%) |  1.30 |      0.0% |           20.21% |   2.48%
+     0.75 | Logistic regression, thresholded    |  78/79 ( 98.7%) |  1.30 |      1.3% |           21.26% |   3.74%
+     0.75 | Logistic regression, weighted       |  79/79 (100.0%) |  1.30 |      0.0% |           20.00% |   2.48%
+     0.75 | GraphSAGE, thresholded              |  75/79 ( 94.9%) |  1.25 |      4.3% |           22.53% |   6.01%
+     0.75 | GraphSAGE, weighted                 |  79/79 (100.0%) |  1.30 |      0.0% |           20.00% |   2.48%
+
+
+E7e  Assume breach: phished workstation held; host credential hygiene allowed (cost 1).
+     Top share f of candidate steps by score included; exact cut judged on the TRUE graph (120 test networks)
+
+     clue | planned on                 |    f | recall | all jewels cut off | fixes | risk left
+     0.00 | True graph (oracle)        | 1.00 |  1.000 | 120/120 (100.0%) |  3.42 |      0.0%
+     0.00 | Scan only                  | 0.00 |  0.000 |   1/120 (  0.8%) |  1.92 |     63.9%
+     0.00 | Role prior                 | 0.05 |  0.269 |  28/120 ( 23.3%) |  2.90 |     41.0%
+     0.00 | Role prior                 | 0.10 |  0.408 | 119/120 ( 99.2%) |  5.92 |      0.3%
+     0.00 | Role prior                 | 0.15 |  0.451 | 120/120 (100.0%) |  5.93 |      0.0%
+     0.00 | Role prior                 | 0.20 |  0.493 | 120/120 (100.0%) |  5.93 |      0.0%
+     0.00 | Role prior                 | 0.30 |  0.582 | 120/120 (100.0%) |  5.93 |      0.0%
+     0.00 | Role prior                 | 0.40 |  0.669 | 120/120 (100.0%) |  5.93 |      0.0%
+     0.00 | Role prior                 | 0.50 |  0.755 | 120/120 (100.0%) |  5.93 |      0.0%
+     0.00 | Role prior                 | 0.70 |  0.930 | 120/120 (100.0%) |  5.93 |      0.0%
+     0.00 | Role prior                 | 1.00 |  1.000 | 120/120 (100.0%) | 22.14 |      0.0%
+     0.00 | Logistic regression        | 0.05 |  0.271 |  34/120 ( 28.3%) |  3.20 |     34.9%
+     0.00 | Logistic regression        | 0.10 |  0.406 |  34/120 ( 28.3%) |  3.20 |     34.9%
+     0.00 | Logistic regression        | 0.15 |  0.452 |  34/120 ( 28.3%) |  3.20 |     34.9%
+     0.00 | Logistic regression        | 0.20 |  0.499 |  34/120 ( 28.3%) |  3.20 |     34.9%
+     0.00 | Logistic regression        | 0.30 |  0.590 |  34/120 ( 28.3%) |  3.20 |     34.9%
+     0.00 | Logistic regression        | 0.40 |  0.682 |  34/120 ( 28.3%) |  3.20 |     34.9%
+     0.00 | Logistic regression        | 0.50 |  0.768 |  34/120 ( 28.3%) |  3.20 |     34.9%
+     0.00 | Logistic regression        | 0.70 |  0.927 |  34/120 ( 28.3%) |  3.20 |     34.9%
+     0.00 | Logistic regression        | 1.00 |  1.000 | 120/120 (100.0%) | 22.14 |      0.0%
+     0.00 | GraphSAGE                  | 0.05 |  0.271 |   1/120 (  0.8%) |  1.92 |     63.9%
+     0.00 | GraphSAGE                  | 0.10 |  0.409 |  56/120 ( 46.7%) |  4.64 |     26.0%
+     0.00 | GraphSAGE                  | 0.15 |  0.458 |  56/120 ( 46.7%) |  4.64 |     26.0%
+     0.00 | GraphSAGE                  | 0.20 |  0.505 |  56/120 ( 46.7%) |  4.64 |     26.0%
+     0.00 | GraphSAGE                  | 0.30 |  0.596 |  56/120 ( 46.7%) |  4.64 |     26.0%
+     0.00 | GraphSAGE                  | 0.40 |  0.686 |  56/120 ( 46.7%) |  4.64 |     26.0%
+     0.00 | GraphSAGE                  | 0.50 |  0.773 |  56/120 ( 46.7%) |  4.64 |     26.0%
+     0.00 | GraphSAGE                  | 0.70 |  0.933 |  56/120 ( 46.7%) |  4.64 |     26.0%
+     0.00 | GraphSAGE                  | 1.00 |  1.000 | 120/120 (100.0%) | 22.14 |      0.0%
+
+     0.75 | True graph (oracle)        | 1.00 |  1.000 | 120/120 (100.0%) |  3.42 |      0.0%
+     0.75 | Scan only                  | 0.00 |  0.000 |   1/120 (  0.8%) |  1.92 |     63.9%
+     0.75 | Role prior                 | 0.05 |  0.269 |  28/120 ( 23.3%) |  2.90 |     41.0%
+     0.75 | Role prior                 | 0.10 |  0.408 | 119/120 ( 99.2%) |  5.92 |      0.3%
+     0.75 | Role prior                 | 0.15 |  0.451 | 120/120 (100.0%) |  5.93 |      0.0%
+     0.75 | Role prior                 | 0.20 |  0.493 | 120/120 (100.0%) |  5.93 |      0.0%
+     0.75 | Role prior                 | 0.30 |  0.582 | 120/120 (100.0%) |  5.93 |      0.0%
+     0.75 | Role prior                 | 0.40 |  0.669 | 120/120 (100.0%) |  5.93 |      0.0%
+     0.75 | Role prior                 | 0.50 |  0.755 | 120/120 (100.0%) |  5.93 |      0.0%
+     0.75 | Role prior                 | 0.70 |  0.930 | 120/120 (100.0%) |  5.93 |      0.0%
+     0.75 | Role prior                 | 1.00 |  1.000 | 120/120 (100.0%) | 22.14 |      0.0%
+     0.75 | Logistic regression        | 0.05 |  0.326 |  34/120 ( 28.3%) |  2.78 |     34.8%
+     0.75 | Logistic regression        | 0.10 |  0.576 |  44/120 ( 36.7%) |  3.36 |     31.0%
+     0.75 | Logistic regression        | 0.15 |  0.771 |  67/120 ( 55.8%) |  3.89 |     21.5%
+     0.75 | Logistic regression        | 0.20 |  0.841 |  90/120 ( 75.0%) |  5.14 |     11.5%
+     0.75 | Logistic regression        | 0.30 |  0.876 |  86/120 ( 71.7%) |  6.90 |     12.7%
+     0.75 | Logistic regression        | 0.40 |  0.905 |  86/120 ( 71.7%) |  7.40 |     12.7%
+     0.75 | Logistic regression        | 0.50 |  0.931 |  92/120 ( 76.7%) |  7.81 |      9.6%
+     0.75 | Logistic regression        | 0.70 |  0.973 |  96/120 ( 80.0%) |  8.27 |      7.8%
+     0.75 | Logistic regression        | 1.00 |  1.000 | 120/120 (100.0%) | 22.14 |      0.0%
+     0.75 | GraphSAGE                  | 0.05 |  0.327 |   9/120 (  7.5%) |  2.17 |     56.6%
+     0.75 | GraphSAGE                  | 0.10 |  0.584 |  59/120 ( 49.2%) |  2.98 |     27.1%
+     0.75 | GraphSAGE                  | 0.15 |  0.776 |  86/120 ( 71.7%) |  3.68 |     14.6%
+     0.75 | GraphSAGE                  | 0.20 |  0.846 | 105/120 ( 87.5%) |  5.17 |      6.3%
+     0.75 | GraphSAGE                  | 0.30 |  0.887 | 112/120 ( 93.3%) |  5.78 |      3.9%
+     0.75 | GraphSAGE                  | 0.40 |  0.916 | 112/120 ( 93.3%) |  5.78 |      3.9%
+     0.75 | GraphSAGE                  | 0.50 |  0.938 | 118/120 ( 98.3%) |  5.89 |      0.8%
+     0.75 | GraphSAGE                  | 0.70 |  0.981 | 120/120 (100.0%) |  5.93 |      0.0%
+     0.75 | GraphSAGE                  | 1.00 |  1.000 | 120/120 (100.0%) | 22.14 |      0.0%
+
+(421 s)

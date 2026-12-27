@@ -207,6 +207,7 @@ graph-aware, 56.2 / 37.1 / 13.3 / 4.5 / 2.8% for CVSS-first and 97.4 / 83.6 / 58
 python -m scripts.scale_experiment --seeds 20
 python -m scripts.hardening_experiment --seeds 100
 python -m scripts.hardening_experiment --scale --seeds 20
+python -m scripts.lateral_experiment          # needs requirements-research.txt
 ```
 
 Parameters: workstations ∈ {10, 30, 60, 100, 200}; vulnerability rate ∈ {0.20, 0.35, 0.50};
@@ -292,6 +293,77 @@ network (seeded, shared across plans), brute force wherever it needs at most 60,
 
 Limitations: exact only under the model's OR-semantics; generated networks only; budget
 counted in fixes of cost 1; timings from the development sandbox CPU, planning step only.
+
+## E7 — Predicting credential steps a scan cannot see (O12)
+
+Design and discussion: [`O12_LATERAL.md`](O12_LATERAL.md). Command:
+`python -m scripts.lateral_experiment` (about 10 minutes; needs `requirements-research.txt`).
+Output: `docs/results/E7_lateral.txt`. Train networks 0–59, validation 60–79, test 80–199;
+30 workstations, vulnerability rate 0.35; clue noise 0.05.
+
+**E7a — prediction quality** (120 test networks, 1,346 candidate pairs each, base rate 0.146)
+
+| Clue strength | Role prior AUC-PR | Logistic regression AUC-PR | GraphSAGE AUC-PR | GraphSAGE ROC-AUC | GraphSAGE R-precision |
+|---:|---:|---:|---:|---:|---:|
+| 0 (default generator) | 0.453 | 0.500 | **0.519** | 0.768 | 0.453 |
+| 0.25 | 0.453 | 0.561 | **0.581** | 0.815 | 0.532 |
+| 0.50 | 0.453 | 0.672 | **0.701** | 0.878 | 0.645 |
+| 0.75 | 0.453 | 0.797 | **0.831** | 0.939 | 0.768 |
+| 0.90 | 0.453 | 0.868 | **0.900** | 0.975 | 0.821 |
+
+**E7b — size generalisation** (clue 0.75; trained on 30 workstations; 40 test networks each)
+
+| Test networks | Base rate | Role prior AUC-PR / ROC | Logistic AUC-PR / ROC | GraphSAGE AUC-PR / ROC |
+|---|---:|---:|---:|---:|
+| 30 workstations (42 hosts) | 0.145 | 0.454 / 0.762 | 0.763 / 0.916 | **0.789 / 0.934** |
+| 100 workstations (112 hosts) | 0.055 | 0.336 / 0.699 | 0.588 / 0.892 | **0.610 / 0.906** |
+
+**E7c — what it does to the fixes (attacker starts on the internet).** SEVER-Cut planned on
+each graph, judged on the true graph (79 of the 120 test networks have a crown jewel reachable).
+"Thresholded" keeps predicted steps with score ≥ τ (best F1 on validation); "weighted" keeps
+every candidate with probability 0.5 × score.
+
+| Planned on (clue 0 / clue 0.75) | All jewels cut off | Risk left | Risk left, best 1 fix | best 2 fixes |
+|---|---:|---:|---:|---:|
+| True graph (oracle) | 79/79 | 0.0% | 20.0% | 2.5% |
+| Scan only (SEVER without session data) | **44/79** | **33.6%** | **40.0%** | **34.4%** |
+| Every candidate assumed real | 79/79 | 0.0% | 20.2% | 2.5% |
+| Role prior, thresholded | 79/79 | 0.0% | 20.2% | 2.5% |
+| Logistic regression, thresholded | 70/79 / 78/79 | 7.4% / 1.3% | 23.8% / 21.3% | 8.6% / 3.7% |
+| GraphSAGE, thresholded | 79/79 / 75/79 | 0.0% / 4.3% | 20.2% / 22.5% | 2.5% / 6.0% |
+| GraphSAGE, weighted | 79/79 | 0.0% | 20.2% / 20.0% | 2.5% |
+
+Mean fixes in the full cut: 1.30 for every row except scan only (1.06) and GraphSAGE
+thresholded at clue 0.75 (1.25). The oracle beats "every candidate" at 1 fix on only 4 of 79
+networks: from the internet, the cheapest cut sits at the perimeter, so knowing the sessions
+barely matters once credential steps are modelled at all.
+
+**E7e — assume breach.** One workstation per network is already phished (fixed per seed;
+no fix removes it). Fixes are patches and *credential hygiene on a host* (tiering / LAPS: no
+reusable admin session left on it), cost 1 each. The top share f of candidate steps by score is
+added to the scan graph; the exact cut is judged on the true graph (all 120 test networks).
+
+| Planned on | All jewels cut off | Mean fixes | Risk left |
+|---|---:|---:|---:|
+| True graph (oracle) | 120/120 | 3.42 | 0.0% |
+| Scan only | **1/120** | 1.92 | **63.9%** |
+| Every candidate assumed real | 120/120 | **22.14** | 0.0% |
+| Role prior, top 15% | **120/120** | **5.93** | 0.0% |
+| GraphSAGE, top 15%, clue 0 / 0.75 | 56/120 / 86/120 | 4.64 / 3.68 | 26.0% / 14.6% |
+| GraphSAGE, top 70%, clue 0 / 0.75 | 56/120 / 120/120 | 4.64 / 5.93 | 26.0% / 0.0% |
+| Logistic regression, top 70%, clue 0 / 0.75 | 34/120 / 96/120 | 3.20 / 8.27 | 34.9% / 7.8% |
+
+![Assume breach: safety and cost against the share of predicted steps included](results/E7e_assume_breach.png)
+
+Reading: after a breach, ignoring credential steps fails almost everywhere, and assuming all of
+them costs 6.5× the fixes the true sessions need. The role prior's top 15% is safe on every
+network at 1.7× the oracle's fixes. GraphSAGE ranks pairs better on average (E7a) yet plans
+worse: it misses a few steps that lie on the only routes to a crown jewel, and one missed step
+is enough. Average link-prediction accuracy is the wrong target for defence planning.
+Full grid: `docs/results/E7_lateral.txt`.
+
+Limitations: synthetic networks; the clue is one idealised feature; predicted-step probability
+0.5 × p̂ is our choice; one breach point per network; hygiene priced like a patch.
 
 ## Reproducing everything
 

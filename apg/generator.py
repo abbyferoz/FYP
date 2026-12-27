@@ -28,8 +28,19 @@ _ZONE = {"web": "dmz", "app": "servers", "fileserver": "servers", "dc": "servers
          "db": "data", "workstation": "corp"}
 
 
+# Scan-visible clue of an administrator's presence (O12 study). Real hosts where admins work
+# often expose remote-management services; here: WinRM on 5985. Not an admin port in the
+# attack model and never vulnerable, so it changes what a scan sees, not the attack graph.
+ADMIN_CLUE = ("winrm", 5985, "Windows Remote Management (admin clue)")
+ADMIN_ACCOUNTS = ("helpdesk1", "helpdesk2", "dba", "domadmin")
+
+
 def generate_network(seed: int = 7, workstations: int = 30, web: int = 3, app: int = 4,
-                     fileservers: int = 2, dbs: int = 2, vuln_rate: float = 0.35) -> Network:
+                     fileservers: int = 2, dbs: int = 2, vuln_rate: float = 0.35,
+                     admin_signal: float = 0.0, admin_noise: float = 0.0) -> Network:
+    """admin_signal: chance that a host holding an admin's logon session shows the clue.
+    admin_noise: chance that any other non-DMZ host shows it anyway. Both 0 by default,
+    which leaves every network exactly as before (a separate random stream is used)."""
     rng = random.Random(seed)
     hosts: dict[str, Host] = {}
 
@@ -90,6 +101,17 @@ def generate_network(seed: int = 7, workstations: int = 30, web: int = 3, app: i
     sessions.append(("domadmin", dc_ids[0]))
     sessions.append(("domadmin", rng.choice(fs_ids)))
     admin_of += [("domadmin", h) for h in hosts if _ZONE[hosts[h].role] != "dmz"]
+
+    if admin_signal or admin_noise:
+        clue_rng = random.Random(f"admin-clue:{seed}")
+        admin_hosts = {h for u, h in sessions if u in ADMIN_ACCOUNTS}
+        for hid in sorted(hosts):
+            h = hosts[hid]
+            if h.zone == "dmz":
+                continue
+            rate = admin_signal if hid in admin_hosts else admin_noise
+            if clue_rng.random() < rate:
+                h.services.append(Service(*ADMIN_CLUE, ()))
 
     return Network(hosts=hosts, users=users, sessions=sessions, admin_of=admin_of,
                    firewall=dict(FIREWALL))
