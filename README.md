@@ -1,5 +1,7 @@
 # Enterprise Cyber Attack-Path Intelligence
 
+> **Rayyan:** start with [`START_HERE_RAYYAN.md`](START_HERE_RAYYAN.md).
+
 Final Year Project — Muhammad Rayyan Khan (28410), Abdullah Feroz (29219)
 Advisor: Tasbiha Fatima · Department of Computer Science, IBA Karachi
 CSE 493/494 · Software track
@@ -66,7 +68,7 @@ python3 -m venv .venv
 source .venv/bin/activate          # Windows: .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 
-python -m pytest -q                # expect: 343 passed (3 skip without the research extras)
+python -m pytest -q                # expect: 359 passed (or 356 passed, 3 skipped without the research extras)
 python -m scripts.run_demo         # the engine end to end
 streamlit run app.py               # interactive dashboard
 ```
@@ -252,7 +254,7 @@ Every result rests on these. Full reasoning in
 Working: CVSS engine, real vulnerability data (NVD, KEV, EPSS), synthetic generator,
 attack graph, path finding with evidence provenance, chokepoints, graph-aware patch
 planning against CVSS-first and EPSS-first baselines, nmap ingestion (exercised on a real
-lab scan), Neo4j export, dashboard, scalability experiment, SEVER-Cut exact planner, multi-machine lab kit, availability-aware costs, credential-step prediction (O12), 343 tests.
+lab scan), Neo4j export, dashboard, scalability experiment, SEVER-Cut exact planner, multi-machine lab kit, availability-aware costs, credential-step prediction (O12), host-class aggregation, 359 tests.
 
 Main known gaps: the real-scan validation is a single host; the local catalog covers only
 70 CVEs, so most CVEs a real scan reports are dropped; identity data is synthetic; and the

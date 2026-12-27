@@ -10,6 +10,7 @@ What the system does and why: `docs/ARCHITECTURE.md`.
 | Branch | Purpose |
 |---|---|
 | `main` | The live trunk. Work here. |
+| `sever-next` | Everything since the October defence, waiting for review before it goes into `main`. Branch from here until then. |
 | `milestone-1` | Frozen snapshot of the M1 submission. **Do not commit to it.** |
 | `feature/provenance`, `feature/epss-comparison`, `feature/scalability-experiments`, `defense-development` | Earlier points on the same line of history, all contained in `main`. Kept for reference; do not develop on them. |
 
@@ -73,7 +74,7 @@ it without having been in the room. Density of explanation matters more here tha
 terseness.
 
 **7. Run the tests after every change.**
-`python -m pytest -q` — 343 currently pass. Add tests as you add code.
+`python -m pytest -q` — 359 currently pass. Add tests as you add code.
 
 ---
 
