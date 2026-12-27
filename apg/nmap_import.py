@@ -383,3 +383,32 @@ def merge_scans(scans: list[ScanResult],
                                "so the reachability it measured creates no attack step. Make "
                                "FILE=ZONE match a --zone name.")
     return net, warnings
+
+
+def network_from_files(files: list[tuple[str, bytes]], zone_map: dict[str, str] | None,
+                       vantages: dict[str, str] | None = None,
+                       default_vantage: str = "internet", **kwargs) -> tuple[Network, list[str]]:
+    """One or more uploaded nmap XML files -> Network (used by the dashboard).
+
+    `vantages` maps a file name to the zone it was scanned from; files not named there
+    use `default_vantage`. One file goes through network_from_scan (reachability between
+    other zones assumed open); several go through merge_scans (reachability measured).
+    """
+    import tempfile
+
+    scans = []
+    for name, data in files:
+        with tempfile.NamedTemporaryFile(suffix=".xml", delete=False) as f:
+            f.write(data)
+            tmp = Path(f.name)
+        try:
+            scan = parse_nmap_xml(tmp, vantage=(vantages or {}).get(name, default_vantage))
+        finally:
+            tmp.unlink(missing_ok=True)
+        scan.source = name
+        scans.append(scan)
+    if not scans:
+        raise ValueError("no scan files given")
+    if len(scans) == 1:
+        return network_from_scan(scans[0], zone_map=zone_map, **kwargs)
+    return merge_scans(scans, zone_map=zone_map, **kwargs)

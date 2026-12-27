@@ -90,7 +90,14 @@ Scroll as you talk. Point at, in order:
 2. **A path.** "This is the most probable route to `db-01`: Log4Shell on the web server,
    Spring4Shell on `app-03`, SMBGhost on the file server, then reusing the domain admin's
    credentials. Probability 0.485 — the product of the step probabilities."
-3. **Chokepoints.** "`app-03` sits on all 150 retained paths."
+3. **How a fix is chosen — say this BEFORE the numbers** (the jury was lost when the
+   demo came first). Point at the `== SEVER-Cut: bottlenecks by definition` block:
+
+   > "A bottleneck has three standard definitions. One: a single point of failure, a fix
+   > on *every* route to a crown jewel — a dominator in graph terms. Here there is one:
+   > Spring4Shell on `app-03`. Two: the minimum cut, the fewest fixes that together cut
+   > every route — max-flow min-cut, exact in our model, here 1 fix. Three: risk
+   > participation, for explanation only. No path list is involved, so nothing is missed."
 4. **Remediation comparison, n=1.** This is the key moment:
 
    > "Graph-aware patches Spring4Shell on `app-03` — CVSS 9.8 — and breaks all 150 paths.
@@ -188,7 +195,7 @@ One more observation worth making:
 > "At the densest setting one patch leaves about 23 % risk instead of 3–9 %. Denser
 > vulnerability means more alternative routes, so a single chokepoint matters less."
 
-## Step 7 — Dashboard (1 minute, optional)
+## Step 7 — Dashboard (1 minute, optional; open the Bottlenecks tab first)
 
 Switch to the browser tab already open on the dashboard.
 

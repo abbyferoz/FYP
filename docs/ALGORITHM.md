@@ -238,6 +238,26 @@ comparable with E5's end-to-end times.
 
 ---
 
+### E6e — availability: every fix costs 1 vs downtime-weighted costs
+
+The jury raised availability: patching takes a system down. With `availability_cost`, a
+fix costs 1 on a host of criticality 1–3, 2 on criticality 4–6, and 4 on criticality 7–10.
+The minimum cut then becomes the set of fixes that cuts every route **for the least
+downtime**. `test_weighted_cut_is_the_cheapest_by_brute_force` checks it is exact.
+
+```
+python -m scripts.hardening_experiment --costs --seeds 100
+```
+
+| Vuln rate | Networks | Plan changed | Fixes, unit → weighted | Downtime, unit → weighted |
+|---:|---:|---:|---:|---:|
+| 0.35 | 71 | 19 (26.8%) | 91 → 97 (+6.6%) | 179 → 152 (−15.1%) |
+| 0.50 | 82 | 27 (32.9%) | 137 → 153 (+11.7%) | 268 → 221 (−17.5%) |
+
+Weighting buys 15–18% less downtime for 7–12% more patches. Neither plan ever patches a
+crown jewel in these networks: the source-side cut already sits upstream of them.
+The dashboard's Bottlenecks tab switches between the two.
+
 ## 8. What this does not claim
 
 - **Exactness holds inside the model**: OR-semantics, a single foothold per host, unit
@@ -248,8 +268,8 @@ comparable with E5's end-to-end times.
   are. That is why the Monte Carlo metric is reported alongside it.
 - Results are on **generated networks**. The real scan is still one host; these numbers say
   nothing about real breaches.
-- Fix costs are 1 unless supplied. Weighting by downtime or effort (the availability
-  trade-off the jury raised) is supported through `cost=` but not yet evaluated.
+- Downtime costs (E6e) use three tiers by host criticality. The tiers are an assumption:
+  a real deployment would take them from change-management data.
 
 ---
 

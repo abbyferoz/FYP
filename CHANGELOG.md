@@ -2,6 +2,25 @@
 
 ---
 
+## Jury follow-up: availability costs and Bottlenecks tab — 2026-12-02 (local, not pushed)
+
+- `availability_cost` in `apg/hardening.py`: a fix's cost is the downtime it causes, by
+  the criticality of its host (tiers 1 / 2 / 4). The exact cut then minimises downtime.
+  Brute-force test. E6e (`hardening_experiment --costs`): plans change in 27–33% of
+  networks; downtime falls 15–18% for 7–12% more patches.
+- Dashboard: new **Bottlenecks (how fixes are chosen)** tab with the three definitions
+  computed on the current network, the exact cut, a budget slider, cost mode and
+  credential-control toggles, and the cut shown on the graph. It replaces the Chokepoints
+  tab. Scan upload now takes several files with a scan position each (the O10 lab).
+- `network_from_files` in `apg/nmap_import.py` (tested) backs the upload.
+- `tests/test_app.py`: headless dashboard smoke test.
+- `docs/DEMO.md`: explain how a fix is chosen before showing numbers.
+- `scripts/explain_example.py` + `tests/test_explain_example.py`: the six-server worked
+  example behind the interactive SEVER-Cut explainer page; every number on the page is
+  computed here and pinned by a test.
+
+---
+
 ## Lab kit for O10 and scan-driven catalogue (O11) — 2026-12-02 (`lab/o10-multi-machine`, local, not pushed)
 
 Proposal Phase 1: the multi-machine lab. Everything needed to run it, plus a rehearsal.

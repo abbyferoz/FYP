@@ -32,7 +32,8 @@ from statistics import mean, median
 from apg.attackgraph import INTERNET, derive_attack_graph
 from apg.catalog import VULNS
 from apg.generator import generate_network
-from apg.hardening import RiskOracle, control_of, plan_hardening, relevant_nodes
+from apg.hardening import (RiskOracle, availability_cost, control_of, min_cut,
+                           plan_hardening, relevant_nodes)
 from apg.paths import paths_to_all
 from apg.remediation import all_patchable, greedy_plan
 from apg.scoring import cve_base_score
@@ -203,6 +204,33 @@ def run_scale(seeds: int) -> None:
                   f" {o / n:5.1f}x")
 
 
+def run_costs(seeds: int) -> None:
+    """E6e: every fix costs 1 vs downtime-weighted costs (DOWNTIME_TIERS)."""
+    print("E6e  Exact cut with unit costs vs availability-weighted costs (downtime tiers by")
+    print("     host criticality: 1-3 -> 1, 4-6 -> 2, 7-10 -> 4). Totals over usable networks.\n")
+    print("     vuln rate | networks | plan changed | fixes unit -> weighted | downtime unit -> weighted | crown jewel patched (unit / weighted)")
+    for vr in (0.35, 0.50):
+        n = changed = fu = fw = du = dw = ju = jw = 0
+        for seed in range(seeds):
+            net = generate_network(seed, vuln_rate=vr)
+            A = derive_attack_graph(net)
+            J = net.crown_jewels()
+            _, unit = min_cut(A, J)
+            if not unit:
+                continue
+            cost = availability_cost(A)
+            down, weighted = min_cut(A, J, cost=cost)
+            n += 1
+            changed += set(unit) != set(weighted)
+            fu, fw = fu + len(unit), fw + len(weighted)
+            du, dw = du + sum(map(cost, unit)), dw + down
+            ju += any(c[0] in J for c in unit)
+            jw += any(c[0] in J for c in weighted)
+        print(f"     {vr:9.2f} | {n:8d} | {changed:4d} ({100 * changed / n:4.1f}%) |"
+              f" {fu:6d} -> {fw:<6d} (+{100 * (fw - fu) / fu:4.1f}%) |"
+              f" {du:6d} -> {dw:<6.0f} ({100 * (dw - du) / du:+5.1f}%) | {ju} / {jw}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", type=int, default=100)
@@ -212,8 +240,12 @@ def main() -> None:
     ap.add_argument("--workstations", type=int, default=30)
     ap.add_argument("--vuln-rate", type=float, default=0.35)
     ap.add_argument("--scale", action="store_true", help="run the runtime experiment instead")
+    ap.add_argument("--costs", action="store_true",
+                    help="run E6e: unit vs availability-weighted fix costs")
     a = ap.parse_args()
-    if a.scale:
+    if a.costs:
+        run_costs(a.seeds)
+    elif a.scale:
         run_scale(a.seeds)
     else:
         run_quality(a.seeds, a.samples, a.brute_limit, a.workstations, a.vuln_rate)

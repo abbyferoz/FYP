@@ -228,3 +228,49 @@ def test_compressed_network_matches_reference(seed, vr, cred_cost):
     assert set(single_points(A, J, network=ref).single_fix_all) == \
         set(single_points(A, J, cred_cost=cred_cost).single_fix_all)
     assert jewels_reachable(net, cut) == []
+
+
+# --- availability-aware costs (jury: the CIA trade-off) ---------------------------------
+
+from apg.hardening import DOWNTIME_TIERS, availability_cost  # noqa: E402
+
+
+def test_downtime_tiers_follow_criticality():
+    net = generate_network(7)
+    A = derive_attack_graph(net)
+    cost = availability_cost(A)
+    for h in net.hosts.values():
+        for s in h.services:
+            for c in s.cve_ids:
+                want = next(w for top, w in DOWNTIME_TIERS if h.criticality <= top)
+                assert cost((h.id, c)) == want
+    assert cost(cred_control("domadmin", "fileserver-01")) == 1
+
+
+@pytest.mark.parametrize("seed,ws", SMALL)
+def test_weighted_cut_is_the_cheapest_by_brute_force(seed, ws):
+    net = generate_network(seed, ws)
+    A = derive_attack_graph(net)
+    J = net.crown_jewels()
+    cost = availability_cost(A)
+    value, cut = min_cut(A, J, cost=cost)
+    assert value == sum(cost(c) for c in cut)
+    if not cut:
+        return
+    assert jewels_reachable(net, cut) == []
+    cands = relevant_patches(A, J)
+    for size in range(1, int(value)):               # every fix costs >= 1, so a cheaper
+        for S in itertools.combinations(cands, size):   # set has fewer than `value` fixes
+            if sum(cost(c) for c in S) < value:
+                assert jewels_reachable(net, S) != [], f"{S} is cheaper than {cut}"
+
+
+def test_weighted_plan_never_causes_more_downtime_than_the_unit_plan():
+    for seed in range(20):
+        net = generate_network(seed, vuln_rate=0.5)
+        A = derive_attack_graph(net)
+        cost = availability_cost(A)
+        unit = plan_hardening(A, net.crown_jewels(), with_bottlenecks=False)
+        weighted = plan_hardening(A, net.crown_jewels(), cost=cost, with_bottlenecks=False)
+        assert sum(map(cost, weighted.min_cut)) <= sum(map(cost, unit.min_cut))
+        assert len(weighted.min_cut) >= len(unit.min_cut)

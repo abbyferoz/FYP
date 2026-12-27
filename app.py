@@ -7,9 +7,8 @@ Two data sources, the same engine behind both:
 from __future__ import annotations
 
 import json
-import tempfile
-from pathlib import Path
 
+import networkx as nx
 import pandas as pd
 import streamlit as st
 from pyvis.network import Network as PyvisNetwork
@@ -20,7 +19,8 @@ from apg.catalog import FEED_META, VULNS
 from apg.chokepoints import path_participation
 from apg.generator import generate_network
 from apg.infragraph import build_infrastructure_graph
-from apg.nmap_import import network_from_scan, parse_nmap_xml
+from apg.hardening import availability_cost, describe, plan_hardening
+from apg.nmap_import import network_from_files
 from apg.paths import paths_to_all
 from apg.remediation import baseline_risk, cvss_plan, greedy_plan, rank_single_patches
 
@@ -31,8 +31,8 @@ FALLBACK_COLOR, FALLBACK_LEVEL = "#888888", 2
 
 st.set_page_config(page_title="Attack-Path Intelligence", layout="wide")
 st.title("Enterprise Cyber Attack-Path Intelligence")
-st.caption("Milestone 1 demonstrator: attack-path discovery, risk scoring, chokepoint "
-           "analysis and patch prioritisation, on synthetic or real scan data.")
+st.caption("Attack-path discovery, risk scoring, exact bottleneck analysis (SEVER-Cut) "
+           "and patch prioritisation, on synthetic or real scan data.")
 
 if FEED_META.source == "cache":
     st.success(f"Vulnerability data: {FEED_META.summary()}", icon=":material/verified:")
@@ -50,15 +50,19 @@ with st.sidebar:
         vuln_rate = st.slider("Chance a service is vulnerable", 0.05, 0.8, 0.35, 0.05)
         upload = None
     else:
-        st.caption("Upload `nmap -sV --script vulners -oX out.xml` output. "
-                   "**Only scan networks you own.**")
-        upload = st.file_uploader("nmap XML", type=["xml"])
+        st.caption("Upload `nmap -sV --script vulners -oX out.xml` output, one file per "
+                   "scan position. **Only scan networks you own.**")
+        upload = st.file_uploader("nmap XML", type=["xml"], accept_multiple_files=True)
         zone_text = st.text_area(
             "Zone map (one CIDR=zone per line)",
             "192.168.56.0/24=dmz\n192.168.57.0/24=servers\n192.168.58.0/24=data",
             help="nmap cannot see your segmentation. Without this, every subnet becomes "
                  "its own zone and reachability between them is assumed open.")
-        vantage = st.text_input("Scan was run from zone", "internet")
+        vantage = st.text_input("Scans were run from zone (default)", "internet")
+        vantage_text = st.text_area(
+            "Per-file scan position (file.xml=zone)", "",
+            help="For a scan taken from inside the network, e.g. scan-b-internal.xml=dmz. "
+                 "Two or more files give measured reachability instead of assumed.")
     k = st.slider("Paths kept per crown jewel", 5, 100, 50)
     min_crit = st.slider("Crown-jewel threshold (criticality)", 1, 10, 8)
 
@@ -68,27 +72,25 @@ def build_synthetic(seed: int, workstations: int, vuln_rate: float):
     return generate_network(seed, workstations, vuln_rate=vuln_rate), []
 
 
-@st.cache_resource(show_spinner="Parsing scan and building attack graph...")
-def build_from_scan(xml_bytes: bytes, zone_text: str, vantage: str):
-    zone_map = dict(line.split("=", 1) for line in zone_text.splitlines()
-                    if "=" in line)
-    with tempfile.NamedTemporaryFile(suffix=".xml", delete=False) as f:
-        f.write(xml_bytes)
-        tmp = Path(f.name)
-    try:
-        scan = parse_nmap_xml(tmp, vantage=vantage)
-        return network_from_scan(scan, zone_map=zone_map, known_cves=set(VULNS))
-    finally:
-        tmp.unlink(missing_ok=True)
+def _pairs(text: str) -> dict[str, str]:
+    return dict(line.strip().split("=", 1) for line in text.splitlines() if "=" in line)
+
+
+@st.cache_resource(show_spinner="Parsing scans and building attack graph...")
+def build_from_scan(files: tuple[tuple[str, bytes], ...], zone_text: str, vantage: str,
+                    vantage_text: str):
+    return network_from_files(list(files), _pairs(zone_text), _pairs(vantage_text),
+                              default_vantage=vantage, known_cves=set(VULNS))
 
 
 if source == "Real nmap scan":
-    if upload is None:
+    if not upload:
         st.info("Upload an nmap XML file in the sidebar to analyse a real network. "
                 "`tests/fixtures/lab_scan.xml` in this repo is a ready-made example.")
         st.stop()
     try:
-        net, warnings = build_from_scan(upload.getvalue(), zone_text, vantage)
+        net, warnings = build_from_scan(tuple((f.name, f.getvalue()) for f in upload),
+                                        zone_text, vantage, vantage_text)
     except (ValueError, KeyError) as e:
         st.error(f"Could not import that scan: {e}")
         st.stop()
@@ -128,7 +130,8 @@ if not baseline:
     st.stop()
 
 
-def render_graph(jewel: str, highlight: list[str], shown: list) -> None:
+def render_graph(jewel: str, highlight: list[str], shown: list,
+                 marked: set[str] = frozenset()) -> None:
     nodes = {n for p in shown for n in p.nodes}
     edges = {(u, v) for p in shown for u, v in zip(p.nodes, p.nodes[1:])}
     hl_edges = set(zip(highlight, highlight[1:]))
@@ -141,7 +144,8 @@ def render_graph(jewel: str, highlight: list[str], shown: list) -> None:
                    level=ZONE_LEVEL.get(zone, FALLBACK_LEVEL),
                    size=32 if n == jewel else 22, font={"size": 18, "color": "#e6edf3"},
                    title=f"{n} ({zone}) criticality {d.get('criticality', 0)}",
-                   borderWidth=4 if n in highlight else 1)
+                   borderWidth=6 if n in marked else 4 if n in highlight else 1,
+                   shape="diamond" if n in marked else "dot")
     for u, v in edges:
         hot = (u, v) in hl_edges
         g.add_edge(u, v, color="#ff4b4b" if hot else "#6e7681", width=4 if hot else 1,
@@ -158,8 +162,9 @@ def render_graph(jewel: str, highlight: list[str], shown: list) -> None:
         components.html(html, height=540)
 
 
-tab_paths, tab_choke, tab_patch, tab_kg, tab_data = st.tabs(
-    ["Attack paths", "Chokepoints", "Patch plan", "Knowledge graph", "Vulnerability data"])
+tab_paths, tab_bottle, tab_patch, tab_kg, tab_data = st.tabs(
+    ["Attack paths", "Bottlenecks (how fixes are chosen)", "Strategy comparison",
+     "Knowledge graph", "Vulnerability data"])
 
 with tab_paths:
     jewel = st.selectbox("Crown jewel", list(by_jewel),
@@ -184,9 +189,87 @@ with tab_paths:
                 st.write(f"{i}. {s}")
             st.dataframe(df, hide_index=True, height=300)
 
-with tab_choke:
-    st.write("Hosts that appear on the most (risk-weighted) attack paths. Fixing or "
-             "isolating these cuts the most routes.")
+@st.cache_resource(show_spinner="Computing bottlenecks (dominators, minimum cut)...")
+def bottlenecks(_A, jewels: tuple[str, ...], budget: int | None, weighted: bool,
+                creds: bool, key: str):
+    cost = availability_cost(_A) if weighted else (lambda c: 1)
+    return plan_hardening(_A, list(jewels), budget, cost=cost, cred_cost=1 if creds else None)
+
+
+with tab_bottle:
+    jewels = tuple(net.crown_jewels(min_crit))
+    st.write("A network rarely has one bottleneck, so SEVER uses three standard definitions "
+             "and computes each one exactly on the attack graph. No path list is involved: "
+             "the minimum cut reasons about **every** route at once.")
+    o1, o2, o3 = st.columns([2, 2, 1])
+    weighted = o1.radio("Cost of a fix", ["Every fix costs 1",
+                                          "Downtime by host criticality (1 / 2 / 4)"],
+                        help="Availability matters too: patching a critical server needs a "
+                             "maintenance window. Weighted, the cut prefers upstream fixes on "
+                             "low-criticality hosts.") != "Every fix costs 1"
+    creds = o2.checkbox("Also allow removing reusable admin sessions",
+                        help="A non-patch control: stop an admin leaving a reusable session "
+                             "on a host. Cost 1.")
+    full = bottlenecks(A, jewels, None, weighted, creds, key=f"{id(net)}{min_crit}")
+    bn = full.bottlenecks
+    cost = availability_cost(A) if weighted else (lambda c: 1)
+
+    m1, m2, m3 = st.columns(3)
+    m1.metric("Single fixes that cut every crown jewel off", len(bn.single_fix_all))
+    m2.metric("Minimum cut: fixes needed to cut every route", len(full.min_cut),
+              help=f"Total cost {full.min_cut_size:g}")
+    reach = nx.descendants(A, INTERNET) if INTERNET in A else set()
+    m3.metric("Crown jewels reachable now", f"{sum(j in reach for j in jewels)}/{len(jewels)}")
+
+    st.subheader("1 · Single points of failure (dominators)")
+    st.caption("A fix or host that lies on every route to a crown jewel. If one exists, "
+               "fixing it alone cuts that jewel off.")
+    st.dataframe(pd.DataFrame([{
+        "crown jewel": j,
+        "hosts every route passes through": ", ".join(bn.chokepoint_hosts.get(j, [])) or "none",
+        "single fixes that cut it off": "; ".join(describe(c) for c in bn.single_fix_by_jewel.get(j, []))
+                                        or "none: needs a combination"} for j in jewels]),
+        hide_index=True)
+
+    st.subheader("2 · Minimum cut: the fewest fixes that cut every route (exact)")
+    st.caption("Max-flow min-cut on a network where every fix is a node. Exact because one "
+               "working exploit is enough for each step (OR-semantics). Ordered so each "
+               "step removes the most remaining risk.")
+    if not full.steps:
+        st.info("No crown jewel is reachable, so nothing needs cutting.")
+    else:
+        st.dataframe(pd.DataFrame([{
+            "step": i + 1, "fix": describe(s_.control), "host criticality":
+                net.hosts[s_.control[0]].criticality if len(s_.control) == 2 else "-",
+            "cost": cost(s_.control), "CVSS": s_.cvss,
+            "risk left %": round(100 * s_.risk_after / full.baseline_risk, 1),
+            "crown jewels reachable": f"{s_.jewels_reachable}/{len(jewels)}"}
+            for i, s_ in enumerate(full.steps)]), hide_index=True)
+        budget = st.slider("Patch budget", 1, max(5, len(full.min_cut)), min(3, len(full.min_cut)))
+        plan = bottlenecks(A, jewels, budget, weighted, creds, key=f"{id(net)}{min_crit}")
+        if plan.mode == "exact":
+            st.success(f"A budget of {budget} covers the minimum cut: every crown jewel is "
+                       "cut off, and no cheaper plan exists.")
+        else:
+            st.warning(f"A budget of {budget} is below the minimum cut, so no plan can cut "
+                       "every route. Choosing the best few fixes is NP-hard in general; SEVER "
+                       "keeps the best of three fast candidates "
+                       f"(chosen: {plan.strategy}).")
+            st.dataframe(pd.DataFrame([{
+                "step": i + 1, "fix": describe(s_.control),
+                "risk left %": round(100 * s_.risk_after / plan.baseline_risk, 1),
+                "crown jewels reachable": f"{s_.jewels_reachable}/{len(jewels)}"}
+                for i, s_ in enumerate(plan.steps)]), hide_index=True)
+        target = max(jewels, key=lambda j: net.hosts[j].criticality)
+        if by_jewel.get(target):
+            render_graph(target, [], by_jewel[target][:10],
+                         marked={c[0] for c in full.min_cut if len(c) == 2})
+            st.caption(f"Most probable routes to {target}. Diamonds are hosts where the "
+                       "minimum cut applies a fix.")
+
+    st.subheader("3 · Risk participation (explanation only)")
+    st.caption("How much modelled risk flows through each host, over the retained paths. "
+               "Useful for explaining a plan; not used to choose it.")
     rows = path_participation(baseline)[:10]
     if rows:
         st.dataframe(pd.DataFrame(rows, columns=["host", "summed path risk",
@@ -194,6 +277,9 @@ with tab_choke:
     else:
         st.info("Every path is a single hop from the internet, so there are no "
                 "intermediate hosts to act as chokepoints.")
+    st.caption("Cost: relevance pruning O(V+E); dominators near-linear; minimum cut "
+               "O(F·E′) for F fixes; each risk evaluation is one Dijkstra. See docs/ALGORITHM.md.")
+
 
 with tab_patch:
     base = baseline_risk(A, baseline)

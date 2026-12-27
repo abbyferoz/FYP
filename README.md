@@ -66,7 +66,7 @@ python3 -m venv .venv
 source .venv/bin/activate          # Windows: .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 
-python -m pytest -q                # expect: 259 passed
+python -m pytest -q                # expect: 282 passed
 python -m scripts.run_demo         # the engine end to end
 streamlit run app.py               # interactive dashboard
 ```
@@ -251,7 +251,7 @@ Every result rests on these. Full reasoning in
 Working: CVSS engine, real vulnerability data (NVD, KEV, EPSS), synthetic generator,
 attack graph, path finding with evidence provenance, chokepoints, graph-aware patch
 planning against CVSS-first and EPSS-first baselines, nmap ingestion (exercised on a real
-lab scan), Neo4j export, dashboard, scalability experiment, SEVER-Cut exact planner, multi-machine lab kit, 259 tests.
+lab scan), Neo4j export, dashboard, scalability experiment, SEVER-Cut exact planner, multi-machine lab kit, availability-aware costs, 282 tests.
 
 Main known gaps: the real-scan validation is a single host; the local catalog covers only
 70 CVEs, so most CVEs a real scan reports are dropped; identity data is synthetic; and the

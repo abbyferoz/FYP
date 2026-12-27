@@ -76,3 +76,15 @@ def test_a_mismatched_vantage_name_is_flagged_and_creates_no_pivot_step():
     net, warnings, A = build(both(vantage_b="DMZ"))
     assert any("ran from zone 'DMZ'" in w for w in warnings)
     assert not A.has_edge(VM1, VM2)
+
+
+def test_dashboard_loader_merges_uploaded_files_with_their_vantages():
+    from apg.nmap_import import network_from_files
+    files = [("scan-a-dmz.xml", SCAN_A.read_bytes()), ("scan-b-internal.xml", SCAN_B.read_bytes())]
+    net, warnings = network_from_files(files, ZONES, {"scan-b-internal.xml": "dmz"},
+                                       roles={VM1: "web"}, criticality={VM1: 4, VM2: 9},
+                                       known_cves=set(VULNS))
+    assert set(net.firewall) == {("internet", "dmz"), ("dmz", "internal")}
+    assert derive_attack_graph(net).has_edge(VM1, VM2)
+    single, w1 = network_from_files(files[:1], ZONES, known_cves=set(VULNS))
+    assert any(w.startswith("Firewall policy was not supplied") for w in w1)

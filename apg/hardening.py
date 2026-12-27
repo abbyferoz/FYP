@@ -94,6 +94,28 @@ def default_cost(c: Control) -> int:
     return 1
 
 
+# Downtime tiers by host criticality (1-10). An ASSUMPTION, stated and configurable:
+# patching a workstation is routine, patching a business server needs a window, patching a
+# crown jewel risks the availability of the asset the whole exercise is protecting.
+DOWNTIME_TIERS: tuple[tuple[int, int], ...] = ((3, 1), (6, 2), (10, 4))   # (max criticality, cost)
+
+
+def availability_cost(A: nx.DiGraph, tiers=DOWNTIME_TIERS,
+                      cred: int = 1) -> Callable[[Control], int]:
+    """Cost of a fix = downtime it causes, by the criticality of the host it touches.
+
+    This is the jury's CIA point made computable: with these costs the minimum cut is the
+    set of fixes that cuts every route for the least downtime, so it prefers an upstream
+    patch on a low-criticality host over patching the crown jewel itself.
+    """
+    def cost(c: Control) -> int:
+        if not is_patch(c):
+            return cred
+        crit = A.nodes[c[0]].get("criticality", 1) if c[0] in A else 1
+        return next(w for top, w in tiers if crit <= top)
+    return cost
+
+
 # --------------------------------------------------------------------------------------
 # 0. Relevance: only nodes on SOME internet -> jewel route matter
 # --------------------------------------------------------------------------------------
