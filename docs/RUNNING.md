@@ -102,10 +102,10 @@ python -m pytest -q
 ........................................................................ [ 49%]
 ........................................................................ [ 98%]
 ..                                                                       [100%]
-247 passed in 5s
+259 passed in 6s
 ```
 
-247 passing is the only acceptable result. If anything fails, go to §8.
+259 passing is the only acceptable result. If anything fails, go to §8.
 
 The most important test in that run is `test_matches_nvd_published_score`: it takes every
 one of the 70 CVEs in the local cache, recomputes the CVSS base score from the vector

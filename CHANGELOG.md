@@ -2,6 +2,23 @@
 
 ---
 
+## Lab kit for O10 and scan-driven catalogue (O11) — 2026-12-02 (`lab/o10-multi-machine`, local, not pushed)
+
+Proposal Phase 1: the multi-machine lab. Everything needed to run it, plus a rehearsal.
+
+- `docs/LAB.md`: two-subnet VirtualBox lab (Kali, VM1 dual-homed in the DMZ, VM2
+  internal only), segmentation proof, scan from outside, scan through the VM1 pivot,
+  catalogue extension, import command, pass criteria and known traps.
+- `scripts/fetch_feeds.py --from-scan`: adds every CVE the scans reported and fetches
+  only the missing ones. Existing NVD/EPSS entries and the KEV snapshot are not
+  refreshed, so published results stay reproducible. CVSS-v2-only CVEs are counted and
+  remembered. EPSS is now requested in batches of 50 (the API returns at most 100 rows).
+- `merge_scans` warns when a scan's vantage zone holds no scanned host (a mistyped
+  `FILE=ZONE` used to drop the pivot step silently).
+- Rehearsal: `tests/fixtures/lab2_rehearsal_scan_b.xml` (derived from the real scan and
+  marked as such) and `tests/test_lab_rehearsal.py`; `tests/test_fetch_from_scan.py`
+  (no network). 259 tests with SEVER-Cut.
+- `evidence/lab2/README.md`: run record and evidence checklist to fill in on the day.
 ## SEVER-Cut planner — 2026-11-17 (`algo/sever-cut`, local, not pushed)
 
 Response to the defence jury's questions on how bottlenecks are defined and found.

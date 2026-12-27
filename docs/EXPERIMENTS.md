@@ -134,6 +134,14 @@ It also exposed a real limitation. Before CVE-2011-2523 was added to `data/cve_s
 none of the 417 identifiers were in the 69-CVE catalogue, so no attack edge was produced. The
 416 dropped CVEs are reported as a warning. They are unknown to the model, not judged safe.
 
+## E3b — Multi-machine lab (O10) — PLANNED, not yet run
+
+Procedure, pass criteria and evidence checklist: [`LAB.md`](LAB.md) and
+`evidence/lab2/README.md`. A rehearsal built from the E3 scan
+(`tests/test_lab_rehearsal.py`) fixes the expected outcome: one path
+`internet → VM1 → VM2`, no direct `internet → VM2` step, VM1 the top chokepoint.
+**No result is recorded here until the real scans are in `evidence/lab2/`.**
+
 ## E4 — Multi-seed remediation comparison
 
 ```

@@ -4,6 +4,8 @@
     python -m scripts.fetch_feeds --kev-only      # refresh KEV + EPSS
     python -m scripts.fetch_feeds --nvd-only      # refresh NVD + EPSS
     python -m scripts.fetch_feeds --api-key KEY   # faster NVD fetching
+    python -m scripts.fetch_feeds --from-scan evidence/lab2/scan-a.xml evidence/lab2/scan-b.xml
+                                                  # add every CVE those scans reported (O11)
 
 Why a cache instead of live calls: the engine must produce identical results every run
 (reproducible experiments), the NVD rate-limits anonymous callers to 5 requests per 30
@@ -37,6 +39,7 @@ KEV_URL = (
     "known_exploited_vulnerabilities.json"
 )
 EPSS_API = "https://api.first.org/data/v1/epss?cve="
+EPSS_BATCH = 50
 
 UA = "attack-path-intel/1.0 (IBA FYP; academic research)"
 
@@ -69,6 +72,39 @@ def read_seeds(path: Path = SEEDS) -> list[str]:
             ids.append(line)
 
     return ids
+
+
+def scan_cves(paths: list[Path]) -> dict[str, list[str]]:
+    """Every CVE the scans reported, with where it was seen ("ip:port product version").
+
+    Uses the importer's own parser, so the CVEs fetched are exactly the ones the
+    importer would otherwise drop as "not in the local catalog".
+    """
+    from apg.nmap_import import parse_nmap_xml
+
+    seen: dict[str, list[str]] = {}
+    for path in paths:
+        for h in parse_nmap_xml(path).hosts:
+            for svc in h.services:
+                where = f"{h.address}:{svc.port} {svc.product}".strip()
+                for cve in svc.cve_ids:
+                    seen.setdefault(cve, []).append(where)
+    return dict(sorted(seen.items()))
+
+
+def add_seeds(found: dict[str, list[str]], label: str, path: Path = SEEDS) -> list[str]:
+    """Append CVEs not already seeded, under one dated header. Returns the new IDs."""
+    have = set(read_seeds(path))
+    new = [c for c in found if c not in have]
+    if not new:
+        return []
+    stamp = datetime.now(timezone.utc).date().isoformat()
+    lines = [f"", f"# --- Reported by scan: {label} (added {stamp}) " + "-" * 10]
+    lines += [f"{c:<18}# {found[c][0]}" + (f" (+{len(found[c]) - 1} more)" if len(found[c]) > 1 else "")
+              for c in new]
+    with path.open("a") as f:
+        f.write("\n".join(lines) + "\n")
+    return new
 
 
 def pick_cvss(metrics: dict) -> dict | None:
@@ -288,18 +324,20 @@ def fetch_epss(cve_ids: list[str]) -> dict:
             "entries": {},
         }
 
-    url = EPSS_API + ",".join(cve_ids)
-
     print(
         f"EPSS: fetching scores for "
         f"{len(cve_ids)} CVEs"
     )
 
-    raw = _get(url)
+    # The API returns at most 100 rows per call by default, so ask in batches;
+    # one long request would silently drop everything past row 100.
+    rows: list[dict] = []
+    for i in range(0, len(cve_ids), EPSS_BATCH):
+        rows += _get(EPSS_API + ",".join(cve_ids[i:i + EPSS_BATCH])).get("data", [])
 
     entries = {}
 
-    for rec in raw.get("data", []):
+    for rec in rows:
         cve_id = rec.get("cve", "")
 
         if not cve_id:
@@ -334,6 +372,58 @@ def fetch_epss(cve_ids: list[str]) -> dict:
         },
         "entries": entries,
     }
+
+
+def extend_catalog(
+    new_ids: list[str],
+    api_key: str | None,
+    delay: float,
+) -> dict:
+    """Add CVEs to the NVD and EPSS caches WITHOUT refreshing what is already there.
+
+    The published experiments rest on the 20/21 October snapshots; refreshing them would
+    move the EPSS-first baseline. So only missing CVEs are fetched, existing entries and
+    the KEV snapshot are left exactly as they are, and each extension is logged in the
+    cache's `_meta.extended`. CVEs NVD scores with CVSS v2 only are remembered, so a
+    re-run does not ask for them again.
+    """
+    nvd = json.loads(NVD_CACHE.read_text()) if NVD_CACHE.exists() else {"_meta": {}, "entries": {}}
+    meta = nvd.setdefault("_meta", {})
+    known_v2 = set(meta.get("skipped_no_v3", []))
+    todo = [c for c in new_ids if c not in nvd["entries"] and c not in known_v2]
+
+    print(f"NVD: {len(todo)} CVE(s) to fetch, {delay}s apart, about {len(todo) * delay / 60:.1f} min"
+          f"{' (using API key)' if api_key else ' (anonymous: 5 requests / 30s)'}")
+    got = fetch_nvd(todo, api_key, delay, existing=None) if todo else {"_meta": {}, "entries": {}}
+    added = got["entries"]
+    v2_only = got["_meta"].get("skipped_no_v3", [])
+    failed = got["_meta"].get("failed", [])
+
+    nvd["entries"].update(added)
+    meta["skipped_no_v3"] = sorted(known_v2 | set(v2_only))
+    meta["count"] = len(nvd["entries"])
+    meta["requested"] = len(read_seeds())
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    meta.setdefault("extended", []).append(
+        {"at": now, "added": len(added), "v2_only": len(v2_only), "failed": len(failed)})
+    NVD_CACHE.write_text(json.dumps(nvd, indent=1, sort_keys=True))
+
+    epss = json.loads(EPSS_CACHE.read_text()) if EPSS_CACHE.exists() else {"_meta": {}, "entries": {}}
+    need = [c for c in added if c not in epss["entries"]]
+    fresh = fetch_epss(need)["entries"] if need else {}
+    epss["entries"].update(fresh)
+    epss["_meta"]["count"] = len(epss["entries"])
+    epss["_meta"].setdefault("extended", []).append({"at": now, "added": len(fresh)})
+    EPSS_CACHE.write_text(json.dumps(epss, indent=1, sort_keys=True))
+
+    report = {"requested": len(new_ids), "already_cached": len(new_ids) - len(todo),
+              "added": len(added), "v2_only": len(v2_only), "failed": len(failed),
+              "epss_added": len(fresh)}
+    print(f"\nCatalog extended: {report['added']} added, {report['v2_only']} have CVSS v2 only "
+          f"(not scoreable by SEVER yet), {report['failed']} failed, "
+          f"{report['already_cached']} already cached. EPSS added for {report['epss_added']}.")
+    print("KEV snapshot left unchanged; existing NVD and EPSS entries left unchanged.")
+    return report
 
 
 def main() -> None:
@@ -372,9 +462,29 @@ def main() -> None:
         help="refresh only the NVD cache, plus EPSS",
     )
 
+    ap.add_argument(
+        "--from-scan",
+        nargs="+",
+        type=Path,
+        metavar="NMAP_XML",
+        help=(
+            "add every CVE these nmap scans reported to the seed list, then fetch only "
+            "the missing ones; existing NVD/EPSS/KEV data is not refreshed"
+        ),
+    )
+
     a = ap.parse_args()
 
     DATA.mkdir(exist_ok=True)
+
+    if a.from_scan:
+        found = scan_cves(a.from_scan)
+        new = add_seeds(found, ", ".join(p.name for p in a.from_scan))
+        print(f"Scans report {len(found)} distinct CVE(s); {len(new)} were not seeded yet "
+              f"and were added to {SEEDS.relative_to(DATA.parent)}.")
+        delay = a.delay if a.delay is not None else (0.8 if a.api_key else 6.5)
+        extend_catalog(list(found), a.api_key, delay)
+        return
 
     ids = read_seeds()
 

@@ -73,7 +73,7 @@ it without having been in the room. Density of explanation matters more here tha
 terseness.
 
 **7. Run the tests after every change.**
-`python -m pytest -q` — 247 currently pass. Add tests as you add code.
+`python -m pytest -q` — 259 currently pass. Add tests as you add code.
 
 ---
 

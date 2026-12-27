@@ -309,8 +309,8 @@ def network_from_scan(scan: ScanResult,
         warnings.append(
             f"{len(dropped)} CVE(s) reported by nmap are not in the local catalog and were "
             f"dropped: {', '.join(sorted(dropped)[:8])}"
-            f"{'...' if len(dropped) > 8 else ''}. Add them to data/cve_seeds.txt and "
-            "re-run `python -m scripts.fetch_feeds` to include them.")
+            f"{'...' if len(dropped) > 8 else ''}. Add them with `python -m scripts.fetch_feeds --from-scan "
+            "<scan.xml ...>` (fetches only the missing CVEs; see docs/LAB.md step 7).")
     warnings.append(
         "No identity data: nmap cannot see logon sessions or admin rights, so the graph "
         "has exploit edges only and no credential-reuse edges. Real deployments get this "
@@ -373,4 +373,13 @@ def merge_scans(scans: list[ScanResult],
     warnings = [w for w in warnings if not w.startswith("Firewall policy")]
     warnings.insert(0, f"Reachability measured from {len(scans)} vantage point(s): "
                        f"{', '.join(sorted({s.vantage for s in scans}))}.")
+    # A pivot scan only creates attack steps if its vantage IS the zone of a host the
+    # attacker can stand on. A typo ("DMZ" vs "dmz") would silently drop those steps.
+    host_zones = {h.zone for h in net.hosts.values()}
+    for scan in scans:
+        if scan.vantage != "internet" and scan.vantage not in host_zones:
+            warnings.insert(1, f"Scan {scan.source or '?'} ran from zone '{scan.vantage}', but no "
+                               f"scanned host is in that zone (zones: {', '.join(sorted(host_zones))}), "
+                               "so the reachability it measured creates no attack step. Make "
+                               "FILE=ZONE match a --zone name.")
     return net, warnings
