@@ -1,0 +1,10 @@
+E5c  Exact minimum cut: full graph vs host classes (5 networks per row, means,
+     vulnerability rate 0.35; time = build graph + minimum cut)
+
+      hosts | classes | edges, full | edges, classes | full (ms) | classes (ms) | same fixes
+         42 |      22 |         851 |            263 |         4 |          2.7 | 5/5
+        212 |      26 |      24,722 |            369 |       108 |          3.2 | 5/5
+        512 |      27 |     147,143 |            421 |     1,058 |          4.7 | 5/5
+      1,012 |      26 |     583,443 |            405 |     5,672 |          6.1 | 5/5
+     10,012 |      27 |   not built |            418 |         - |        217.9 | -
+     50,012 |      27 |   not built |            422 |         - |       1036.6 | -
