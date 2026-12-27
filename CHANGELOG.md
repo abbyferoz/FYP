@@ -2,6 +2,17 @@
 
 ---
 
+## Journal manuscript draft — 2026-12-15 (local, not pushed)
+
+- `paper/sever_paper.tex`: draft research article for *Future Internet* (MDPI) on SEVER-Cut.
+  Every number comes from `docs/EXPERIMENTS.md`, `docs/ALGORITHM.md` and `docs/results/`.
+  Items only the authors can settle are marked `TODO(authors)`.
+- `paper/collect.py` regenerates `paper/data/budget_curves.csv` (per network, budgets 0-5,
+  vulnerability rates 0.35 and 0.50); `paper/figs.py` draws `paper/fig/*.pdf`.
+  Build: `cd paper && pdflatex sever_paper.tex` (twice).
+
+---
+
 ## Jury follow-up: availability costs and Bottlenecks tab — 2026-12-02 (local, not pushed)
 
 - `availability_cost` in `apg/hardening.py`: a fix's cost is the downtime it causes, by

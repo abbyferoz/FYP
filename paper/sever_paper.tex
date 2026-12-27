@@ -1,0 +1,375 @@
+% =====================================================================================
+%  SEVER: exact minimum-cut remediation planning on scanner-derived attack graphs
+%  Draft manuscript for Future Internet (MDPI). Section order follows the MDPI
+%  research-article template; to submit, paste the body into Definitions/mdpi.cls's
+%  template (download it from the journal's "Instructions for Authors" page).
+%
+%  Every number in this file comes from the repository (docs/EXPERIMENTS.md,
+%  docs/ALGORITHM.md, docs/results/*.txt, paper/data/budget_curves.csv).
+%  Items the authors must complete are marked  TODO(authors).
+% =====================================================================================
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,microtype}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx,booktabs,array,tabularx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\Fix}{\mathcal{F}}
+\newcommand{\Opt}{\mathcal{O}}
+\setlength{\emergencystretch}{2em}
+
+\title{Where a Vulnerability Sits: Exact Minimum-Cut Remediation Planning on Scanner-Derived Attack Graphs}
+\author{Abdullah Feroz \and Muhammad Rayyan Khan\\[2pt]
+\small Department of Computer Science, Institute of Business Administration (IBA), Karachi, Pakistan}
+% TODO(authors): confirm the author list and order (is the advisor a co-author?), add e-mails,
+%                ORCIDs and the corresponding author, as MDPI requires.
+\date{\small Working draft, not submitted. Author list, contributions and declarations are still to be confirmed.}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent Vulnerability scanners report more weaknesses than teams can fix, and fixes are usually ordered by severity scores that ignore where a weakness sits in the network. We present SEVER, an open pipeline that turns nmap scanner output into a probabilistic attack graph, labels every step as observed, correlated or inferred, and plans remediation with SEVER-Cut. SEVER-Cut defines a bottleneck in three standard ways and computes each exactly: a dominator (one fix on every route), a minimum cut (the cheapest set of fixes that closes every route, found by max-flow on a graph in which every fix is a node) and risk participation. Because each attack step needs only one working option, the minimum cut is exact and polynomial; when the budget is below the cut, a best-of-three heuristic is used and measured against brute force. On 153 generated networks, the exact cut closed every route to every critical asset with 1.28--1.67 fixes on average, against 4.25--5.49 for highest-CVSS-first and 9.49--14.41 for highest-EPSS-first; the heuristic matched the brute-force optimum in 63 of 63 one-fix cases. Planning a 212-host, 33,010-edge network took 70~ms, 5.5 times faster than path enumeration. Downtime-weighted costs cut downtime by 15--18\%.
+\end{abstract}
+
+\noindent\textbf{Keywords:} attack graph; vulnerability prioritization; minimum cut; network hardening; max-flow; dominator; CVSS; EPSS
+
+% =====================================================================================
+\section{Introduction}
+
+A single scan of one deliberately vulnerable virtual machine in our laboratory returned 417 CVE identifiers. Real estates are larger, and patching capacity is limited, so the order of fixes matters. In practice that order is set by a score attached to each finding: the CVSS base score~\cite{cvss31}, increasingly the EPSS probability of exploitation~\cite{epss,jacobs2021}, or listing in CISA's Known Exploited Vulnerabilities catalogue~\cite{kev}. Each of these rates a vulnerability on its own. None of them knows whether the vulnerability lies on a route an attacker could use to reach the assets that matter.
+
+Attackers chain steps: a foothold on a web server, then an application server, then a database. A critical flaw on a host that no route passes through contributes little; a lower-rated flaw on the one host every route crosses can decide the outcome. Attack graphs capture exactly this~\cite{sheyner2002,ou2005mulval}, and recent work ranks patches by their position in such graphs~\cite{tita2026dsrd,jiang2025vulrg}. A recurring difficulty is the question a reviewer of our own earlier prototype asked directly: \emph{what, precisely, is a bottleneck, which algorithm finds it, and what does it cost?} Our first planner, like many in the literature, enumerated the $K$ most probable paths and greedily chose patches against them. It worked on its own metric but missed routes outside the retained set: after one patch, 5.6\% of risk remained on the retained paths, but 22.4\% when the graph was searched again.
+
+This paper answers that question for a scanner-oriented, inspectable pipeline. Our contributions are:
+\begin{enumerate}
+  \item \textbf{SEVER}, an open pipeline from ordinary nmap output to a ranked fix list, in which every attack step carries its evidence: \emph{observed} by the scanner, \emph{correlated} from vulnerability data, or \emph{inferred} by the model.
+  \item \textbf{SEVER-Cut}, a remediation planner built on three explicit definitions of a bottleneck (dominator, minimum cut, risk participation). We show that, because the attack graph has OR-semantics, the cheapest set of fixes that disconnects every critical asset is a minimum $s$--$t$ cut in a \emph{fix-split} flow network and is computed exactly in polynomial time, with no path enumeration. We give an exact compression that shrinks that network by an order of magnitude, and a best-of-three heuristic for budgets below the cut.
+  \item \textbf{An evaluation designed not to favour the planner}: two vulnerability densities, three baselines, reachability on the rebuilt graph, a Monte Carlo expected-loss metric that no planner optimises, the gap to brute force, runtime, and downtime-weighted costs, together with an end-to-end run on a real scan.
+\end{enumerate}
+Code, data snapshots, the real scan file and every experiment command are public~\cite{severrepo}.
+
+% =====================================================================================
+\section{Related Work}
+
+\paragraph{Attack graphs.} Sheyner et al.~\cite{sheyner2002} generated attack graphs automatically by model checking; MulVAL~\cite{ou2005mulval} derived logical attack graphs from configuration and reachability, and later work made generation scale to large networks~\cite{ou2006scalable,palma2024steer}. Konsta et al.~\cite{konsta2024survey} survey generation methods, and Palma and Bonomi~\cite{palma2025generator} provide a vulnerable-network generator for evaluating scalability. Our attack graph is deliberately simpler than logical attack graphs: one foothold per host and OR-combined edges. Section~\ref{sec:exact} shows that this simplicity is what makes exact remediation tractable.
+
+\paragraph{Hardening and cuts.} Sheyner et al.~\cite{sheyner2002} showed that finding a minimum critical set of attacks is NP-hard for their state-based attack graphs. Wang, Noel and Jajodia~\cite{wang2006hardening} computed minimum-cost hardening by choosing initial conditions to disable in logical attack graphs, which contain AND-conditions. In operations research, removing a budget of arcs to lengthen a shortest path is \emph{shortest-path network interdiction}, which is hard in general~\cite{israeliwood2002}. We use the classical max-flow min-cut theorem~\cite{fordfulkerson1956,edmondskarp1972} and dominator analysis~\cite{lengauer1979,cooper2001}; the novelty is not the algorithms but the construction that makes them exact for scanner-derived attack graphs, and the evaluation.
+
+\paragraph{Vulnerability prioritization.} Jiang et al.\ survey 82 prioritization studies and separate severity, exploitability and context~\cite{jiang2025survey}; VulRG ranks patches with explainable graph features~\cite{jiang2025vulrg}. The closest work is DSRD~\cite{tita2026dsrd}, which builds weighted attack graphs from infrastructure-as-code and ranks vulnerabilities by effective resistance, compared against CVSS and EPSS. SEVER differs in its input (scanner output rather than configuration files), its objective (closing every route at least cost rather than reducing a structural score), its exactness guarantee and its evidence labels. Commercial attack-path products address the same need but are closed, so their rankings cannot be inspected. Table~\ref{tab:related} summarises the positioning.
+
+\begin{table}[t]
+\centering\small
+\caption{Positioning of SEVER-Cut against the closest work. ``Exact'' refers to the remediation objective.}
+\label{tab:related}
+\begin{tabularx}{\linewidth}{@{}l Y Y c c@{}}
+\toprule
+Work & Input & Remediation objective & Exact & Open \\
+\midrule
+Wang et al.~\cite{wang2006hardening} & Logical attack graph & Cheapest initial conditions to disable & no (AND) & -- \\
+VulRG~\cite{jiang2025vulrg} & System dependency graph & Explainable patch ranking & -- & -- \\
+DSRD~\cite{tita2026dsrd} & Infrastructure-as-code & Reduce effective-resistance risk & no & yes \\
+CVSS / EPSS-first & Findings only & Highest score first & -- & yes \\
+SEVER-Cut (ours) & nmap scans or generator & Cheapest fixes closing every route & yes (OR) & yes \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =====================================================================================
+\section{System and Model}
+
+\subsection{Pipeline and evidence}
+SEVER parses nmap XML (service detection with the \texttt{vulners} script), joins each reported CVE to a local catalogue built from cached NVD, CISA KEV and FIRST EPSS snapshots, infers host roles from open ports, and maps addresses to zones. Reachability between zones is measured when scans from several vantage points are supplied, and otherwise assumed open on observed ports and reported as an assumption. Each attack step records its evidence chain, for example: \texttt{[OBSERVED]} TCP/21 open $\rightarrow$ \texttt{[OBSERVED]} vsftpd 2.3.4 $\rightarrow$ \texttt{[CORRELATED]} CVE-2011-2523 $\rightarrow$ \texttt{[INFERRED]} foothold. A synthetic generator produces seeded enterprise networks for evaluation (Section~\ref{sec:setup}).
+
+\subsection{Attack graph}
+\begin{definition}[Attack graph]
+$G=(V,E)$ is a directed graph with $V=\{s\}\cup H$, where $s$ is the internet and $H$ the hosts. Each edge $(u,v)$ carries a non-empty set of options $\Opt(u,v)$. An option is either (i) an \emph{exploit} of a CVE on a service of $v$ that the firewall lets $u$ reach, or (ii) \emph{credential reuse}: a user with a logon session on $u$ who has administrator rights on $v$, reachable on an administrative port. Each option $o$ has a probability $p_o$ and a \emph{fix} $f(o)\in\Fix$ that removes it: for an exploit of CVE $c$ on $v$, the patch $(v,c)$; for credential reuse, removal of that user's reusable session on $u$.
+\end{definition}
+
+An exploit creates an option only if its CVSS integrity impact is not None. Its probability is $\min\bigl(0.99,\ \tfrac{E}{3.9}\cdot(1.25 \text{ if in KEV})\bigr)$, where $E$ is the CVSS v3.1 exploitability sub-score; credential reuse has $p=0.5$. These are ranking heuristics, not calibrated probabilities (Section~\ref{sec:threats}).
+
+For a set of applied fixes $S\subseteq\Fix$, an edge is \emph{live} if some option $o$ with $f(o)\notin S$ remains, and its probability is $p_S(u,v)=\max\{p_o : f(o)\notin S\}$. Steps are treated as independent, so a route's probability is the product of its edge probabilities, and the most probable route is a shortest path under edge cost $-\ln p_S$. Hosts with criticality $\geq 8$ (1--10 scale) are \emph{crown jewels} $J$. The risk left after $S$ is
+\begin{equation}
+R(S)=\sum_{j\in J}\ \mathrm{crit}(j)\cdot \max_{\pi:\,s\leadsto j\ \text{live under } S}\ \prod_{(u,v)\in\pi} p_S(u,v),
+\label{eq:risk}
+\end{equation}
+with the maximum over an empty set taken as 0. $R(S)$ needs one Dijkstra search from $s$, not a list of paths.
+
+% =====================================================================================
+\section{SEVER-Cut}
+\label{sec:method}
+
+Given a cost $w:\Fix\to\mathbb{Z}_{>0}$, SEVER-Cut answers three questions:
+\begin{description}
+  \item[Q1] Which single fixes close every route to a crown jewel?
+  \item[Q2] Which set $S$ of least total cost $w(S)$ leaves no crown jewel reachable?
+  \item[Q3] With a budget of $k$ fixes, smaller than the answer to Q2, which $S$ minimises $R(S)$?
+\end{description}
+
+\subsection{The fix-split network and exactness}
+\label{sec:exact}
+Build a flow network $N$ with a node $h_v$ for each $v\in V$, two nodes $f^{\mathrm{in}}, f^{\mathrm{out}}$ for each fix $f$, and a sink $t$. For every option $o$ on edge $(u,v)$ with fix $f=f(o)$, add arcs $h_u\to f^{\mathrm{in}}$ and $f^{\mathrm{out}}\to h_v$ of infinite capacity; add $f^{\mathrm{in}}\to f^{\mathrm{out}}$ with capacity $w(f)$; and add $h_j\to t$ of infinite capacity for each $j\in J$. Only hosts that are reachable from $s$ and can reach some crown jewel are kept (two linear-time searches). Figure~\ref{fig:example} shows the construction on a small network.
+
+\begin{proposition}[Exactness]
+A set of fixes $S$ leaves no crown jewel reachable in $G$ if and only if $\{f^{\mathrm{in}}\!\to f^{\mathrm{out}} : f\in S\}$ is an $h_s$--$t$ cut of $N$. Consequently the minimum cut of $N$ has value $\min\{w(S): \text{no } j\in J \text{ reachable under } S\}$, and its fix arcs are an optimal answer to Q2.
+\end{proposition}
+\begin{proof}
+A patch $(v,c)$ has a single target $v$, and every source $u$ connected to its $f^{\mathrm{in}}$ has an exploit option of $c$ on $(u,v)$; a session fix on host $u$ has the single source $u$, and every target connected to its $f^{\mathrm{out}}$ has that credential option from $u$. Hence every $h_u\to f^{\mathrm{in}}\to f^{\mathrm{out}}\to h_v$ segment of $N$ corresponds to an option on $(u,v)$ in $G$ and conversely, so $s\leadsto j$ routes of live edges in $G$ under $S$ correspond to $h_s\leadsto t$ paths in $N$ avoiding the arcs of $S$. Because an edge is usable when \emph{any} of its options survives (OR-semantics), there are no other constraints. All other arcs have infinite capacity, so a finite cut consists of fix arcs only and its capacity is $w(S)$. A finite cut always exists: every route starts with an exploit from $s$, which is patchable. The max-flow min-cut theorem~\cite{fordfulkerson1956} gives the rest.
+\end{proof}
+
+If steps could require two conditions at once (AND-semantics), the correspondence fails, and the problem becomes NP-hard~\cite{sheyner2002}. We state this as a boundary of the method. We return the minimum cut on the source side of the residual graph (the cut closest to the internet); minimum cuts need not be unique.
+
+\paragraph{Exact compression.} Thousands of hosts can launch the same set of exploits because firewalls act zone by zone. Fixes whose sets of source hosts are equal share one hub node, so $a$ hosts and $b$ fixes cost $a+b$ arcs instead of $ab$. A patch's group key also contains its own target $v$; the only extra route this adds is $h_v\to\text{hub}\to f^{\mathrm{in}}\to f^{\mathrm{out}}\to h_v$, a cycle, so cuts and dominators are unchanged. On a 212-host network at vulnerability rate 0.50 this reduces about 46,000 arcs to 2,721.
+
+\subsection{Single points of failure (Q1)}
+A node $d$ \emph{dominates} $x$ if every path from $h_s$ to $x$ passes through $d$. Fix nodes that dominate $h_j$ close every route to $j$; those that dominate $t$ close every route to every crown jewel; host nodes that dominate $h_j$ are the hosts every route to $j$ crosses. We use the iterative algorithm of Cooper et al.~\cite{cooper2001} as implemented in NetworkX~\cite{networkx}.
+
+\subsection{Budgets below the cut (Q3)}
+When $k$ is smaller than the size of the minimum cut, no plan closes every route, and we minimise $R(S)$ over $|S|\leq k$. The following lemma keeps the search small.
+
+\begin{lemma}
+Let $\pi_j$ be a most probable live route to each reachable $j\in J$ under $S$, and let $f\notin S$ be a fix that removes none of the options attaining $p_S$ on any edge of any $\pi_j$. Then $R(S\cup\{f\}) = R(S)$.
+\end{lemma}
+\begin{proof}
+Adding $f$ removes options only, so no route becomes more probable; every $\pi_j$ stays live with the same probability. Each term of Eq.~(\ref{eq:risk}) is therefore unchanged.
+\end{proof}
+
+SEVER-Cut builds three candidate plans and returns the one with the least $R$: the first $k$ fixes of the minimum cut, ordered by risk removed (\emph{prefix}); a risk-greedy plan whose candidates at each step are, by the lemma, only the fixes on the current best routes (\emph{greedy}); and a plan that disconnects whole crown jewels in order of criticality per fix, using each jewel's own minimum cut, then fills the remaining budget greedily (\emph{jewel-first}). The prefix candidate matters less than it seems: half of a cut can remove nothing, because the attacker uses the other half (Section~\ref{sec:example}).
+
+\subsection{Availability costs}
+Patching takes systems down. With the \emph{downtime} cost model, a fix costs 1 on a host of criticality 1--3, 2 on 4--6 and 4 on 7--10. The same minimum cut then returns the set of fixes that closes every route for the least downtime. The tiers are an assumption; a deployment would take them from change-management data.
+
+\subsection{Complexity}
+Table~\ref{tab:complexity} compares the stages with the path-enumeration planner it replaces. $F$ is the number of fixes in the cut, at most 3 in every generated network we tested; with integer capacities, Edmonds--Karp needs at most $F$ augmentations.
+
+\begin{table}[t]
+\centering\small
+\caption{Cost of each stage. $V,E$: attack-graph nodes and edges; $o$: options per edge; $V',E'$: flow-network size after compression; $K=50$ routes per jewel; $L$: route length; $P$: candidate patches; $n,k$: budget.}
+\label{tab:complexity}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Stage & Previous planner (top-$K$ + greedy) & SEVER-Cut \\
+\midrule
+Relevance pruning & -- & $O(V+E)$ \\
+Route discovery & Yen~\cite{yen1971}: $O(|J|\,K\,V(E+V\log V))$ & none \\
+Network build & -- & $O(E\,o)$ \\
+Single points (Q1) & -- & dominators, near-linear in practice \\
+Minimum cut (Q2) & -- & $O(F\,E')$ \\
+Risk of a plan & $O(|J|\,K\,L)$ on stored routes & one Dijkstra, $O(E+V\log V)$ \\
+Budgeted plan (Q3) & $O(n\,P\,|J|\,K\,L)$ & $O(k\,|J|\,L)$ Dijkstras \\
+Guarantee & none & exact for Q1, Q2; measured gap for Q3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =====================================================================================
+\section{Experimental Setup}
+\label{sec:setup}
+
+\paragraph{Networks.} The generator builds a segmented enterprise: 3 web servers in a DMZ (criticality 3), 4 application servers (5), 2 file servers (6) and a domain controller (9) in a server zone, 2 database servers (10 and 8) in a data zone, and 30 workstations (2) in a corporate zone. Each service template is vulnerable with probability equal to the \emph{vulnerability rate}, with a CVE drawn from that service's candidates in a catalogue of 70 real CVEs (62 in CISA KEV); the first web server always carries Log4Shell so that every network has an entry point. Helpdesk, database-administrator and domain-administrator sessions provide credential-reuse steps. We use seeds 0--99 at rates 0.35 and 0.50; networks with no route to a crown jewel are excluded, leaving 71 and 82. The crown jewels are the two databases and the domain controller.
+
+\paragraph{Strategies.} \emph{SEVER-Cut} (patch-only, unit costs unless stated); \emph{top-50 greedy}, our previous planner, which chooses patches against the 50 most probable routes per crown jewel; \emph{CVSS-first} and \emph{EPSS-first}, which order every finding in the network by score. All budgets count fixes.
+
+\paragraph{Metrics.} None is computed on a planner's own route set. (M1) Fixes needed until no crown jewel is reachable in the rebuilt graph. (M2) Best-route risk left, $R(S)/R(\emptyset)$; SEVER-Cut optimises this when budgeted. (M3) Expected loss left: in each of 300 sampled worlds every option succeeds independently with its probability, and the loss is the summed criticality of compromised crown jewels; the same worlds are used for every plan. No planner optimises M3. (M4) Gap to the brute-force optimum of M2, over every $k$-subset of relevant patches; this covered every case in which the cut exceeded the budget. (M5) Planning time.
+
+\paragraph{Environment and data.} Python 3.13, NetworkX 3.7~\cite{networkx}, a 2-core Intel Xeon cloud container; both planners were timed in the same environment. Feed snapshots: NVD fetched 20 October 2026, KEV and EPSS 21 October 2026. All experiments are deterministic; 282 automated tests, including brute-force checks of the minimum cut and of the dominators, pass.
+
+% =====================================================================================
+\section{Results}
+
+\subsection{A worked example}
+\label{sec:example}
+Figure~\ref{fig:example} shows a six-server company. All four routes to the two crown jewels cross Spring4Shell on the application server app-01, which dominates both jewels: with unit costs the maximum flow is 1 and the minimum cut is that one patch. With downtime costs, patching app-01 (criticality 7) costs 4, the maximum flow becomes 2, and the cut moves to the two internet-facing servers, at a downtime of 2. With a budget of one fix under downtime costs, the prefix candidate (patching one perimeter server) leaves 100\% of the risk, because the attacker uses the other; SEVER-Cut therefore returns Spring4Shell. Three findings tie at CVSS 10.0; highest-CVSS-first, breaking the tie alphabetically, patches Zerologon on hr-01, which lies on no route, and also leaves 100\%.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\footnotesize, >={Latex[length=1.6mm]},
+  host/.style={circle,draw,minimum size=8.5mm,inner sep=0pt,fill=white},
+  jewel/.style={host,draw=blue!60!black,very thick,fill=blue!8},
+  fix/.style={rectangle,draw=blue!60!black,minimum size=4.2mm,inner sep=0pt,fill=white},
+  lab/.style={font=\scriptsize,align=center}]
+  \node[host] (s) at (0,0) {};  \node[lab,below=1pt of s] {internet};
+  \node[fix,draw=red!75!black,dashed,line width=1.2pt] (f1) at (1.6,1.1) {}; \node[lab,above=1pt of f1] {Log4Shell 10.0};
+  \node[fix,draw=red!75!black,dashed,line width=1.2pt] (f2) at (1.6,-1.1) {}; \node[lab,below=1pt of f2] {Pulse Secure 10.0};
+  \node[host] (w) at (3.2,1.1) {3}; \node[lab,above=1pt of w] {web-01};
+  \node[host] (v) at (3.2,-1.1) {3}; \node[lab,below=1pt of v] {vpn-01};
+  \node[fix,draw=red!75!black,line width=1.4pt] (f3) at (4.7,0) {}; \node[lab,anchor=south west] at (4.5,0.45) {Spring4Shell 9.8};
+  \node[host] (a) at (6.2,0) {7}; \node[lab,below=1pt of a] {app-01};
+  \node[fix] (f4) at (7.7,1.1) {}; \node[lab,above=1pt of f4] {SSRS RCE 8.8};
+  \node[fix] (f5) at (7.7,-1.1) {}; \node[lab,below=1pt of f5] {admin session};
+  \node[jewel] (d) at (9.3,1.1) {9}; \node[lab,above=1pt of d] {db-01};
+  \node[jewel] (c) at (9.3,-1.1) {9}; \node[lab,below=1pt of c] {dc-01};
+  \node[fix] (f6) at (4.7,-2.3) {}; \node[lab,left=2pt of f6] {Zerologon 10.0};
+  \node[host,draw=gray] (h) at (6.2,-2.3) {4}; \node[lab,right=2pt of h] {hr-01 (no route)};
+  \draw[->] (s)--(f1); \draw[->] (f1)--(w); \draw[->] (s)--(f2); \draw[->] (f2)--(v);
+  \draw[->] (w)--(f3); \draw[->] (v)--(f3); \draw[->] (f3)--(a);
+  \draw[->] (a)--(f4); \draw[->] (f4)--(d); \draw[->] (a)--(f5); \draw[->] (f5)--(c);
+  \draw[->,gray] (f6)--(h);
+  \node[lab,red!75!black] at (4.7,-0.55) {unit-cost cut};
+\end{tikzpicture}
+\caption{Worked example as a fix-split network. Circles are hosts (criticality inside; crown jewels shaded); squares are fixes. All four routes cross Spring4Shell on app-01, the unit-cost minimum cut (solid red). With downtime costs (1/2/4 by criticality) the cut moves to the two perimeter patches (dashed red). Computed by \texttt{scripts/explain\_example.py}.}
+\label{fig:example}
+\end{figure}
+
+\subsection{Closing every route}
+Table~\ref{tab:cutoff} reports M1. SEVER-Cut's numbers are minimal by construction; the question is how far the others are from them. The previous greedy planner is close on average, but needed up to 6 fixes, while the exact cut never needed more than 3. Score-only orderings need three to nine times as many fixes, because they spend patches on hosts that no route uses. Across 300 generated networks at rates 0.20, 0.35 and 0.50, the exact cut never needed more than 3 fixes.
+
+\begin{table}[t]
+\centering\small
+\caption{Fixes needed until no crown jewel is reachable in the rebuilt graph: mean (maximum).}
+\label{tab:cutoff}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Strategy & Rate 0.35 (71 networks) & Rate 0.50 (82 networks) \\
+\midrule
+SEVER-Cut (exact) & \textbf{1.28} (3) & \textbf{1.67} (3) \\
+Top-50 greedy & 1.35 (4) & 1.90 (6) \\
+CVSS-first & 4.25 (8) & 5.49 (9) \\
+EPSS-first & 9.49 (16) & 14.41 (24) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Risk under a budget}
+Figure~\ref{fig:budget} shows M2 for budgets 0--5 and Table~\ref{tab:mc} the independent Monte Carlo metric M3. Both tell the same story. With one fix, SEVER-Cut leaves 19.4\% of the risk at rate 0.35 (22.7\% expected loss) against 22.4\% (23.9\%) for the previous planner, 93.6\% for CVSS-first and 99.9\% for EPSS-first. With two fixes the gap widens: 2.2\% against 6.4\% at rate 0.35, and 8.1\% against 17.5\% at rate 0.50. After five fixes, CVSS-first still leaves 20.7--44.8\% and EPSS-first 67.8--89.0\%.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig/risk_vs_budget.pdf}
+\caption{Best-route risk left (M2) after $b$ fixes, mean over networks. Data: \texttt{paper/data/budget\_curves.csv}.}
+\label{fig:budget}
+\end{figure}
+
+\begin{table}[t]
+\centering\small
+\caption{Expected loss left (M3, \% of unpatched), Monte Carlo with 300 worlds per network.}
+\label{tab:mc}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+& \multicolumn{4}{c}{Rate 0.35} & \multicolumn{4}{c}{Rate 0.50} \\
+\cmidrule(lr){2-5}\cmidrule(l){6-9}
+Fixes & 1 & 2 & 3 & 5 & 1 & 2 & 3 & 5 \\
+\midrule
+SEVER-Cut & \textbf{22.7} & \textbf{2.5} & \textbf{0.0} & \textbf{0.0} & \textbf{49.0} & \textbf{10.1} & \textbf{0.0} & \textbf{0.0} \\
+Top-50 greedy & 23.9 & 7.4 & 1.3 & 0.0 & 52.6 & 18.5 & 5.9 & 1.9 \\
+CVSS-first & 94.7 & 85.1 & 61.1 & 22.1 & 99.2 & 89.9 & 79.5 & 45.9 \\
+EPSS-first & 100.0 & 96.4 & 87.2 & 69.5 & 100.0 & 99.7 & 98.4 & 89.6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Distance from the optimum}
+Table~\ref{tab:gap} reports M4 for every case in which the budget was below the minimum cut, the only cases in which SEVER-Cut uses a heuristic. With one fix, it found the optimum in all 63 cases; the previous planner did so in 13. With two fixes it was optimal in 9 of 12 cases, with a worst gap of 17.97 points, while the previous planner was optimal in none.
+
+\begin{table}[t]
+\centering\small
+\caption{Gap to the brute-force optimum of best-route risk (percentage points of unpatched risk), in all cases where the budget is below the minimum cut.}
+\label{tab:gap}
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+Setting & Planner & Optimal & Mean gap & Worst gap \\
+\midrule
+Rate 0.35, 1 fix & SEVER-Cut & \textbf{18/18} & \textbf{0.00} & \textbf{0.00} \\
+ & Top-50 greedy & 6/18 & 11.99 & 26.70 \\
+Rate 0.35, 2 fixes & SEVER-Cut & \textbf{1/2} & \textbf{3.49} & \textbf{6.97} \\
+ & Top-50 greedy & 0/2 & 20.36 & 22.86 \\
+Rate 0.50, 1 fix & SEVER-Cut & \textbf{45/45} & \textbf{0.00} & \textbf{0.00} \\
+ & Top-50 greedy & 7/45 & 14.66 & 34.58 \\
+Rate 0.50, 2 fixes & SEVER-Cut & \textbf{8/10} & \textbf{1.82} & \textbf{17.97} \\
+ & Top-50 greedy & 0/10 & 32.39 & 42.63 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Availability}
+With downtime costs, the exact cut changed in 19 of 71 networks (26.8\%) at rate 0.35 and 27 of 82 (32.9\%) at rate 0.50. Total downtime fell from 179 to 152 units ($-15.1\%$) and from 268 to 221 ($-17.5\%$), at the price of 91 to 97 fixes ($+6.6\%$) and 137 to 153 ($+11.7\%$). Under either cost model the cut never patched a crown jewel itself in these networks. The cost model makes the trade-off between fewer fixes and less downtime explicit, rather than deciding it.
+
+\subsection{Runtime}
+Figure~\ref{fig:runtime} compares planning time on 300 networks of 22--212 hosts (20 per configuration). SEVER-Cut was 5.5--23 times faster than the previous planner; at 212 hosts and 33,010 edges it took 69.8~ms against 380.8~ms. In a smaller run of two networks each, 512 hosts (about 150,000 edges) planned in 0.2--0.3~s and 1,012 hosts (about 570,000 edges) in 0.8--1.5~s, where building the attack graph itself (7--9~s) became the bottleneck.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.55\linewidth]{fig/runtime.pdf}
+\caption{Mean planning time per network against attack-graph size, five network sizes $\times$ three vulnerability rates. Planning only; graph construction excluded.}
+\label{fig:runtime}
+\end{figure}
+
+\subsection{Real scan}
+On a Kali Linux scan of a Metasploitable~2 virtual machine on an isolated host-only network, nmap reported 23 open ports and 417 CVE identifiers. One (CVE-2011-2523, the vsftpd 2.3.4 backdoor) was in the catalogue; the other 416 were reported as unknown to the model rather than treated as safe. SEVER produced one route, $s\to$ host, with probability 0.99 and risk 8.91, carrying the full evidence chain shown in Section~3.1. This demonstrates the pipeline on genuine scanner output; with one host it cannot compare strategies.
+
+% =====================================================================================
+\section{Discussion}
+
+\paragraph{Why score-only orderings fall behind.} CVSS and EPSS answer different questions from the one a defender with a small budget faces. EPSS-first performs worst here not because EPSS predicts exploitation badly but because the highest-EPSS findings in our networks often sit on hosts that no route to a crown jewel uses. The worked example shows the failure in miniature: three findings tie at CVSS 10.0, and the score cannot separate the one that matters from the one on no route.
+
+\paragraph{Why path enumeration is not enough.} The previous planner was competitive on average, yet it was optimal in only 13 of 63 one-fix cases and needed up to 6 fixes to close every route, where the exact cut never needed more than 3. Its blind spot is structural: routes outside the retained set are invisible to it. A minimum cut reasons about all routes at once without listing any.
+
+\paragraph{Threats to validity.}
+\label{sec:threats}
+(1) All multi-network results use our own generator; they show behaviour within its assumptions, not real-world breach reduction. (2) Probabilities are heuristics derived from CVSS exploitability and KEV status, and steps are treated as independent. (3) SEVER-Cut optimises M2 when budgeted, which is why we also report M3. (4) Exactness holds only under OR-semantics and a single foothold per host. (5) The real-scan evaluation covers one host. Only 1 of its 417 CVEs was in the catalogue; extending the catalogue is limited by older CVEs that NVD scores with CVSS v2 only, which the model cannot yet use. (6) Fix costs are unit or a stated three-tier assumption.
+
+% =====================================================================================
+\section{Conclusions}
+
+Defining a bottleneck precisely turns remediation planning on scanner-derived attack graphs into problems with known, efficient algorithms. Because each attack step needs only one working option, the cheapest set of fixes that closes every route to the critical assets is a minimum cut in a fix-split network, computed exactly without enumerating paths. In our experiments this closed every route with 1.28--1.67 fixes on average, against 4.25--14.41 for score-only orderings, and planned a 212-host network in 70~ms. Future work: a two-subnet laboratory with reachability measured from two vantage points, CVSS~v2 support to cover older CVEs, a graph neural network to predict credential-reuse steps a scan cannot observe~\cite{severrepo}, and AND-conditions with their attendant hardness.
+
+% =====================================================================================
+\section*{Author Contributions}
+% TODO(authors): confirm roles (CRediT taxonomy).
+Conceptualization, A.F.\ and M.R.K.; methodology and software, A.F.; laboratory environment and threat model, M.R.K.; validation, A.F.\ and M.R.K.; writing---review and editing, all authors.
+
+\section*{Funding}
+% TODO(authors): confirm.
+This research received no external funding.
+
+\section*{Data Availability Statement}
+Code, cached feed snapshots, the real scan file, per-network results and every experiment command are available at \url{https://github.com/abbyferoz/FYP}.
+% TODO(authors): push the SEVER-Cut branch and tag the exact commit before submission.
+
+\section*{Use of Generative AI}
+% TODO(authors): MDPI requires this disclosure; edit to describe your actual use accurately.
+During this study the authors used Claude (Anthropic) to assist with software development, experiment scripts and drafting of the manuscript text. The authors reviewed and edited all output, verified every reported result against the code and data, and take full responsibility for the content.
+
+\section*{Conflicts of Interest}
+% TODO(authors): confirm.
+The authors declare no conflicts of interest.
+
+% =====================================================================================
+\begin{thebibliography}{99}\small
+\bibitem{cvss31} FIRST. Common Vulnerability Scoring System v3.1: Specification Document. Available online: \url{https://www.first.org/cvss/v3.1/specification-document}
+\bibitem{epss} FIRST. Exploit Prediction Scoring System (EPSS). Available online: \url{https://www.first.org/epss/}
+\bibitem{jacobs2021} Jacobs, J.; Romanosky, S.; Edwards, B.; Adjerid, I.; Roytman, M. Exploit Prediction Scoring System (EPSS). \emph{Digit. Threat. Res. Pract.} \textbf{2021}, \emph{2}, 1--17. \url{https://doi.org/10.1145/3436242}
+\bibitem{kev} CISA. Known Exploited Vulnerabilities Catalog. Available online: \url{https://www.cisa.gov/known-exploited-vulnerabilities-catalog}
+\bibitem{sheyner2002} Sheyner, O.; Haines, J.; Jha, S.; Lippmann, R.; Wing, J.M. Automated Generation and Analysis of Attack Graphs. In \emph{Proceedings of the 2002 IEEE Symposium on Security and Privacy}; IEEE, 2002; pp. 254--265. \url{https://doi.org/10.1109/SECPRI.2002.1004377}
+\bibitem{ou2005mulval} Ou, X.; Govindavajhala, S.; Appel, A.W. MulVAL: A Logic-Based Network Security Analyzer. In \emph{Proceedings of the 14th USENIX Security Symposium}, 2005.
+\bibitem{tita2026dsrd} Ti\c{t}\u{a}, I.; Cor\u{a}\c{t}u, L.-I.; Cujb\u{a}, M.C.; \c{T}\u{a}pu\c{s}, N. Topology-Aware Vulnerability Prioritization on Automated Attack Graphs from Infrastructure-as-Code. \emph{Future Internet} \textbf{2026}, \emph{18}, 283. \url{https://doi.org/10.3390/fi18060283}
+\bibitem{jiang2025vulrg} Jiang, Y.; Oo, N.; Meng, Q.; Lim, H.W.; Sikdar, B. VulRG: Multi-Level Explainable Vulnerability Patch Ranking for Complex Systems Using Graphs. \emph{arXiv} \textbf{2025}, arXiv:2502.11143 (preprint).
+\bibitem{severrepo} Feroz, A.; Khan, M.R. SEVER: Scanner-Evidenced Vulnerability Exposure Ranking. Source code. Available online: \url{https://github.com/abbyferoz/FYP}
+\bibitem{ou2006scalable} Ou, X.; Boyer, W.F.; McQueen, M.A. A Scalable Approach to Attack Graph Generation. In \emph{Proceedings of the 13th ACM Conference on Computer and Communications Security (CCS)}, 2006; pp. 336--345.
+\bibitem{palma2024steer} Palma, A.; Angelini, M. It Is Time to Steer: A Scalable Framework for Analysis-Driven Attack Graph Generation. In \emph{Computer Security -- ESORICS 2024}; Springer, 2024; pp. 229--250.
+\bibitem{konsta2024survey} Konsta, A.-M.; Lafuente, A.L.; Spiga, B.; Dragoni, N. Survey: Automatic Generation of Attack Trees and Attack Graphs. \emph{Comput. Secur.} \textbf{2024}, \emph{137}, 103602.
+\bibitem{palma2025generator} Palma, A.; Bonomi, S. Behind the Scenes of Attack Graphs: Vulnerable Network Generator for In-Depth Experimental Evaluation of Attack Graph Scalability. \emph{Comput. Secur.} \textbf{2025}, \emph{157}, 104576. \url{https://doi.org/10.1016/j.cose.2025.104576}
+\bibitem{wang2006hardening} Wang, L.; Noel, S.; Jajodia, S. Minimum-Cost Network Hardening Using Attack Graphs. \emph{Comput. Commun.} \textbf{2006}. \url{https://doi.org/10.1016/j.comcom.2006.06.018}
+\bibitem{israeliwood2002} Israeli, E.; Wood, R.K. Shortest-Path Network Interdiction. \emph{Networks} \textbf{2002}, \emph{40}, 97--111. \url{https://doi.org/10.1002/net.10039}
+\bibitem{fordfulkerson1956} Ford, L.R.; Fulkerson, D.R. Maximal Flow Through a Network. \emph{Can. J. Math.} \textbf{1956}, \emph{8}, 399--404.
+\bibitem{edmondskarp1972} Edmonds, J.; Karp, R.M. Theoretical Improvements in Algorithmic Efficiency for Network Flow Problems. \emph{J. ACM} \textbf{1972}, \emph{19}, 248--264.
+\bibitem{lengauer1979} Lengauer, T.; Tarjan, R.E. A Fast Algorithm for Finding Dominators in a Flowgraph. \emph{ACM Trans. Program. Lang. Syst.} \textbf{1979}, \emph{1}, 121--141.
+\bibitem{cooper2001} Cooper, K.D.; Harvey, T.J.; Kennedy, K. A Simple, Fast Dominance Algorithm. \emph{Softw. Pract. Exp.} \textbf{2001}, \emph{4}, 1--10.
+\bibitem{jiang2025survey} Jiang, Y.; Oo, N.; Meng, Q.; Lim, H.W.; Sikdar, B. A Survey on Vulnerability Prioritization: Taxonomy, Metrics, and Research Challenges. \emph{arXiv} \textbf{2025}, arXiv:2502.11070 (preprint).
+\bibitem{networkx} Hagberg, A.A.; Schult, D.A.; Swart, P.J. Exploring Network Structure, Dynamics, and Function using NetworkX. In \emph{Proceedings of the 7th Python in Science Conference (SciPy)}, 2008; pp. 11--15.
+\bibitem{yen1971} Yen, J.Y. Finding the K Shortest Loopless Paths in a Network. \emph{Manag. Sci.} \textbf{1971}, \emph{17}, 712--716.
+\end{thebibliography}
+
+\end{document}
