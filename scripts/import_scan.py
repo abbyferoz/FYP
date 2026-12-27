@@ -112,6 +112,15 @@ def main() -> None:
         default=5,
     )
 
+    ap.add_argument(
+        "--bloodhound",
+        nargs="+",
+        default=None,
+        metavar="JSON_OR_ZIP",
+        help="SharpHound/BloodHound JSON files (or the collector's zip): adds real logon "
+             "sessions and admin rights, so credential-reuse steps appear (O12)",
+    )
+
     a = ap.parse_args()
 
     zone_map = kv(
@@ -238,6 +247,15 @@ def main() -> None:
         print(
             f"  ! {w}"
         )
+
+    if a.bloodhound:
+        from apg.bloodhound import apply_identity, load_bloodhound
+        net, rep = apply_identity(net, load_bloodhound(a.bloodhound))
+        print(f"\n== Identity data (BloodHound): {len(rep.matched)} computers matched to scanned "
+              f"hosts, {rep.sessions} logon sessions, {rep.admin_rights} admin rights")
+        if rep.unmatched_computers:
+            print(f"  ! not in the scan, ignored: {', '.join(rep.unmatched_computers[:10])}"
+                  + (" ..." if len(rep.unmatched_computers) > 10 else ""))
 
     A = derive_attack_graph(
         net

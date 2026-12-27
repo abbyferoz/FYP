@@ -107,16 +107,18 @@ def add_seeds(found: dict[str, list[str]], label: str, path: Path = SEEDS) -> li
     return new
 
 
-def pick_cvss(metrics: dict) -> dict | None:
-    """The CVSS v3.x metric to trust, in preference order.
+def pick_cvss(metrics: dict, allow_v2: bool = True) -> dict | None:
+    """The CVSS metric to trust, in preference order.
 
     NVD often carries several scorings for one CVE: its own analyst score plus scores
     submitted by the vendor (a CNA). We prefer NVD's Primary v3.1 so every CVE is scored
-    on the same basis, then any v3.1, then v3.0. CVEs older than 2015 may only have v2,
-    which this project does not model - those are skipped and reported.
+    on the same basis, then any v3.1, then v3.0. CVEs older than about 2016 may only have
+    v2: with `allow_v2` (the default since O11) that is used, and the record says so in
+    `cvss_version`; with allow_v2=False such CVEs are skipped and reported, as before.
     """
 
-    for key in ("cvssMetricV31", "cvssMetricV30"):
+    keys = ("cvssMetricV31", "cvssMetricV30") + (("cvssMetricV2",) if allow_v2 else ())
+    for key in keys:
         entries = metrics.get(key) or []
 
         for want_primary in (True, False):
@@ -132,13 +134,13 @@ def pick_cvss(metrics: dict) -> dict | None:
     return None
 
 
-def trim_cve(cve: dict) -> dict | None:
+def trim_cve(cve: dict, allow_v2: bool = True) -> dict | None:
     """NVD API record -> small cached record.
 
-    Returns None if there is no CVSS v3 score.
+    Returns None if there is no usable CVSS score (no v3, and no v2 or v2 not allowed).
     """
 
-    metric = pick_cvss(cve.get("metrics", {}))
+    metric = pick_cvss(cve.get("metrics", {}), allow_v2)
 
     if not metric:
         return None
@@ -168,7 +170,8 @@ def trim_cve(cve: dict) -> dict | None:
         "published": cve.get("published", "")[:10],
         "description": " ".join(english.split())[:400],
         "vector": d["vectorString"],
-        "cvss_version": d.get("version", ""),
+        "cvss_version": d.get("version") or (d["vectorString"].split("/")[0][5:]
+                                             if d["vectorString"].startswith("CVSS:") else "2.0"),
         "cvss_source": metric.get("source", ""),
         "nvd_base_score": d["baseScore"],
         "nvd_exploitability": metric.get("exploitabilityScore"),
@@ -220,6 +223,7 @@ def fetch_nvd(
     api_key: str | None,
     delay: float,
     existing: dict | None = None,
+    allow_v2: bool = True,
 ) -> dict:
     """Fetch NVD records one CVE at a time."""
 
@@ -241,7 +245,7 @@ def fetch_nvd(
                 failed.append(f"{cve_id} (not found)")
 
             else:
-                rec = trim_cve(items[0]["cve"])
+                rec = trim_cve(items[0]["cve"], allow_v2)
 
                 if rec is None:
                     skipped.append(cve_id)
@@ -279,9 +283,13 @@ def fetch_nvd(
 
     if skipped:
         print(
-            "\nNo CVSS v3 score (CVSS v2 only), skipped: "
+            ("\nNo CVSS score at all, skipped: " if allow_v2 else
+             "\nNo CVSS v3 score (CVSS v2 only), skipped: ")
             + ", ".join(skipped)
         )
+    v2 = sorted(c for c, r in out.items() if c in cve_ids and str(r.get("cvss_version", "")).startswith("2"))
+    if v2:
+        print(f"\nScored with CVSS v2 (no v3 in NVD): {len(v2)}")
 
     if failed:
         print(
@@ -378,6 +386,7 @@ def extend_catalog(
     new_ids: list[str],
     api_key: str | None,
     delay: float,
+    allow_v2: bool = True,
 ) -> dict:
     """Add CVEs to the NVD and EPSS caches WITHOUT refreshing what is already there.
 
@@ -389,23 +398,30 @@ def extend_catalog(
     """
     nvd = json.loads(NVD_CACHE.read_text()) if NVD_CACHE.exists() else {"_meta": {}, "entries": {}}
     meta = nvd.setdefault("_meta", {})
-    known_v2 = set(meta.get("skipped_no_v3", []))
+    # With v2 allowed, CVEs earlier skipped as "v2 only" are fetched again.
+    known_v2 = set(meta.get("skipped_no_v3", [])) if not allow_v2 else set()
     todo = [c for c in new_ids if c not in nvd["entries"] and c not in known_v2]
 
     print(f"NVD: {len(todo)} CVE(s) to fetch, {delay}s apart, about {len(todo) * delay / 60:.1f} min"
           f"{' (using API key)' if api_key else ' (anonymous: 5 requests / 30s)'}")
-    got = fetch_nvd(todo, api_key, delay, existing=None) if todo else {"_meta": {}, "entries": {}}
+    got = fetch_nvd(todo, api_key, delay, existing=None, allow_v2=allow_v2) if todo else {"_meta": {}, "entries": {}}
     added = got["entries"]
-    v2_only = got["_meta"].get("skipped_no_v3", [])
+    v2_only = got["_meta"].get("skipped_no_v3", []) if not allow_v2 else []
+    scored_v2 = sorted(c for c, r in added.items() if str(r.get("cvss_version", "")).startswith("2"))
     failed = got["_meta"].get("failed", [])
 
     nvd["entries"].update(added)
-    meta["skipped_no_v3"] = sorted(known_v2 | set(v2_only))
+    if allow_v2:
+        meta["skipped_no_v3"] = sorted(set(meta.get("skipped_no_v3", [])) - set(added))
+        meta["scored_with_v2"] = sorted(set(meta.get("scored_with_v2", [])) | set(scored_v2))
+    else:
+        meta["skipped_no_v3"] = sorted(known_v2 | set(v2_only))
     meta["count"] = len(nvd["entries"])
     meta["requested"] = len(read_seeds())
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     meta.setdefault("extended", []).append(
-        {"at": now, "added": len(added), "v2_only": len(v2_only), "failed": len(failed)})
+        {"at": now, "added": len(added), "v2_only": len(v2_only), "scored_with_v2": len(scored_v2),
+         "failed": len(failed)})
     NVD_CACHE.write_text(json.dumps(nvd, indent=1, sort_keys=True))
 
     epss = json.loads(EPSS_CACHE.read_text()) if EPSS_CACHE.exists() else {"_meta": {}, "entries": {}}
@@ -417,10 +433,11 @@ def extend_catalog(
     EPSS_CACHE.write_text(json.dumps(epss, indent=1, sort_keys=True))
 
     report = {"requested": len(new_ids), "already_cached": len(new_ids) - len(todo),
-              "added": len(added), "v2_only": len(v2_only), "failed": len(failed),
+              "added": len(added), "v2_only": len(v2_only), "scored_with_v2": len(scored_v2),
+              "failed": len(failed),
               "epss_added": len(fresh)}
-    print(f"\nCatalog extended: {report['added']} added, {report['v2_only']} have CVSS v2 only "
-          f"(not scoreable by SEVER yet), {report['failed']} failed, "
+    print(f"\nCatalog extended: {report['added']} added ({report['scored_with_v2']} scored with CVSS v2), "
+          f"{report['v2_only']} skipped as v2 only (--v3-only), {report['failed']} failed, "
           f"{report['already_cached']} already cached. EPSS added for {report['epss_added']}.")
     print("KEV snapshot left unchanged; existing NVD and EPSS entries left unchanged.")
     return report
@@ -463,6 +480,11 @@ def main() -> None:
     )
 
     ap.add_argument(
+        "--v3-only",
+        action="store_true",
+        help="skip CVEs that NVD scores with CVSS v2 only (the behaviour before O11)",
+    )
+    ap.add_argument(
         "--from-scan",
         nargs="+",
         type=Path,
@@ -483,7 +505,7 @@ def main() -> None:
         print(f"Scans report {len(found)} distinct CVE(s); {len(new)} were not seeded yet "
               f"and were added to {SEEDS.relative_to(DATA.parent)}.")
         delay = a.delay if a.delay is not None else (0.8 if a.api_key else 6.5)
-        extend_catalog(list(found), a.api_key, delay)
+        extend_catalog(list(found), a.api_key, delay, allow_v2=not a.v3_only)
         return
 
     ids = read_seeds()

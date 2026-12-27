@@ -61,14 +61,15 @@ def rank_single_patches(A: nx.DiGraph, paths: list[AttackPath]) -> list[PlanStep
     return sorted(steps, key=lambda s: (s.residual_risk, -s.paths_broken, s.patch))
 
 
-def greedy_plan(A: nx.DiGraph, paths: list[AttackPath], n: int) -> list[PlanStep]:
-    """Repeatedly apply the patch that lowers residual risk the most."""
+def greedy_plan(A: nx.DiGraph, paths: list[AttackPath], n: int, tiebreak=None) -> list[PlanStep]:
+    """Repeatedly apply the patch that lowers residual risk the most. Exact ties go to the
+    first patch in `tiebreak` order (default: patch id)."""
     chosen: set[Patch] = set()
     cands = relevant_patches(A, paths)
     plan: list[PlanStep] = []
     for _ in range(n):
         best = None
-        for patch in sorted(cands - chosen):
+        for patch in sorted(cands - chosen, key=tiebreak):
             r, b = evaluate(A, paths, frozenset(chosen | {patch}))
             if best is None or (r, -b) < (best[1], -best[2]):
                 best = (patch, r, b)
@@ -126,4 +127,35 @@ def epss_plan(
             )
         )
 
+    return plan
+
+
+def route_counts(A: nx.DiGraph, paths: list[AttackPath]) -> dict[Patch, int]:
+    """For every relevant patch, how many of the retained routes it breaks on its own."""
+    return {patch: evaluate(A, paths, frozenset({patch}))[1] for patch in relevant_patches(A, paths)}
+
+
+def route_count_order(net: Network, A: nx.DiGraph, paths: list[AttackPath],
+                      tiebreak=lambda p: p) -> list[Patch]:
+    """Baseline (O11): patch the findings that break the most retained routes first.
+
+    A static ranking: every route counts the same, whatever its probability or target, and
+    the counts are not recomputed after a patch. Ties go to the higher CVSS score, then
+    `tiebreak` (default: patch id). Findings on no retained route follow in CVSS order, so the
+    order covers every finding in the network."""
+    counts = route_counts(A, paths)
+    on_routes = sorted((p for p in counts if counts[p] > 0),
+                       key=lambda p: (-counts[p], -cve_base_score(p[1]), tiebreak(p)))
+    seen = set(on_routes)
+    rest = sorted((p for p in set(all_patchable(net)) if p not in seen),
+                  key=lambda p: (-cve_base_score(p[1]), tiebreak(p)))
+    return on_routes + rest
+
+
+def route_count_plan(net: Network, A: nx.DiGraph, paths: list[AttackPath], n: int) -> list[PlanStep]:
+    plan, chosen = [], set()
+    for patch in route_count_order(net, A, paths)[:n]:
+        chosen.add(patch)
+        r, b = evaluate(A, paths, frozenset(chosen))
+        plan.append(PlanStep(patch, cve_base_score(patch[1]), r, b))
     return plan

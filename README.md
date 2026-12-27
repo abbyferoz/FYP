@@ -66,7 +66,7 @@ python3 -m venv .venv
 source .venv/bin/activate          # Windows: .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 
-python -m pytest -q                # expect: 308 passed (1 skips without the research extras)
+python -m pytest -q                # expect: 343 passed (3 skip without the research extras)
 python -m scripts.run_demo         # the engine end to end
 streamlit run app.py               # interactive dashboard
 ```
@@ -83,7 +83,7 @@ unclear or does not work.
 |---|---|
 | [`docs/RUNNING.md`](docs/RUNNING.md) | **How to install, run and test everything, on any machine**, with expected output and troubleshooting |
 | [`docs/ALGORITHM.md`](docs/ALGORITHM.md) | **SEVER-Cut: how fixes are chosen.** Bottleneck definitions, exact minimum cut, complexity, results (E6) |
-| [`docs/O12_LATERAL.md`](docs/O12_LATERAL.md) | **Credential steps a scan cannot see (O12).** Prediction from scan data (role prior, logistic regression, GraphSAGE) and what it does to the fixes (E7) |
+| [`docs/O12_LATERAL.md`](docs/O12_LATERAL.md) | **Credential steps a scan cannot see (O12).** Prediction from scan data (role prior, logistic regression, GraphSAGE, R-GCN), what it does to the fixes (E7), and importing real sessions and admin rights from BloodHound/SharpHound JSON (`import_scan --bloodhound`) |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | What the system does, how data flows through it, and the five ideas it rests on |
 | [`docs/WALKTHROUGH.md`](docs/WALKTHROUGH.md) | Module-by-module deep dive, with likely examiner questions |
 | [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md) | **Every experimental result**, with the command, parameters, feed snapshot and limitations. The source for any number quoted elsewhere |
@@ -252,7 +252,7 @@ Every result rests on these. Full reasoning in
 Working: CVSS engine, real vulnerability data (NVD, KEV, EPSS), synthetic generator,
 attack graph, path finding with evidence provenance, chokepoints, graph-aware patch
 planning against CVSS-first and EPSS-first baselines, nmap ingestion (exercised on a real
-lab scan), Neo4j export, dashboard, scalability experiment, SEVER-Cut exact planner, multi-machine lab kit, availability-aware costs, credential-step prediction (O12), 308 tests.
+lab scan), Neo4j export, dashboard, scalability experiment, SEVER-Cut exact planner, multi-machine lab kit, availability-aware costs, credential-step prediction (O12), 343 tests.
 
 Main known gaps: the real-scan validation is a single host; the local catalog covers only
 70 CVEs, so most CVEs a real scan reports are dropped; identity data is synthetic; and the

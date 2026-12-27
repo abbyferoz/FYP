@@ -13,8 +13,9 @@ CRED_THEFT_P = 0.5     # assumed probability of reusing credentials harvested fr
 
 
 def exploit_probability(v: Vuln) -> float:
-    """p = ExploitabilitySubscore / 3.9 (its maximum), boosted for KEV, capped below 1."""
-    p = cvss.score(v.vector).exploitability / cvss.MAX_EXPLOITABILITY
+    """p = ExploitabilitySubscore / its maximum (3.9 in v3, 10.0 in v2), boosted for KEV,
+    capped below 1."""
+    p = cvss.score(v.vector).exploitability / cvss.max_exploitability(v.vector)
     if v.kev:
         p *= KEV_BOOST
     return min(P_CAP, p)

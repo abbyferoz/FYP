@@ -161,9 +161,17 @@ python -m scripts.fetch_feeds --from-scan evidence/lab2/scan-a-dmz.xml evidence/
   takes about 6 minutes; without one, about 45.
 - It only **adds** CVEs. Existing NVD and EPSS entries and the KEV snapshot are not
   refreshed, so E1–E5 stay reproducible.
-- The last lines report how many CVEs NVD scores with **CVSS v2 only**. SEVER cannot score
-  those yet, and on 2008-era Metasploitable software that may be most of them. Record
-  the number: it is the measured size of the O11 coverage gap.
+- CVEs NVD scores with **CVSS v2 only** are now fetched and scored with v2 (O11, added
+  27 Dec 2026); the last lines say how many. `--v3-only` restores the old behaviour.
+- Then measure coverage, and record the output with the evidence:
+
+  ```
+  python -m scripts.scan_coverage evidence/lab2/scan-a-dmz.xml evidence/lab2/scan-b-internal.xml \
+      | tee evidence/lab2/coverage.txt
+  ```
+
+  It splits the reported CVEs into scored with v3, scored with v2, and still missing. The
+  v2 share is the measured size of the gap O11 closes.
 - Run `python -m pytest -q` afterwards. The CVSS-validation test now also checks every new
   CVE against NVD's published score.
 

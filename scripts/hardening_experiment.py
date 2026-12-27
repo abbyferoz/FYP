@@ -1,4 +1,4 @@
-"""SEVER-Cut vs the previous top-50 greedy planner vs CVSS-first vs EPSS-first.
+"""SEVER-Cut vs the previous top-50 greedy planner vs route-count vs CVSS-first vs EPSS-first.
 
 python -m scripts.hardening_experiment --seeds 100
 python -m scripts.hardening_experiment --scale --seeds 20     # runtime, 300 networks
@@ -35,11 +35,11 @@ from apg.generator import generate_network
 from apg.hardening import (RiskOracle, availability_cost, control_of, min_cut,
                            plan_hardening, relevant_nodes)
 from apg.paths import paths_to_all
-from apg.remediation import all_patchable, greedy_plan
+from apg.remediation import all_patchable, greedy_plan, route_count_order
 from apg.scoring import cve_base_score
 
 BUDGETS = (1, 2, 3, 5)
-STRATS = ("SEVER-Cut", "top-50 greedy", "CVSS-first", "EPSS-first")
+STRATS = ("SEVER-Cut", "top-50 greedy", "Route-count", "CVSS-first", "EPSS-first")
 
 
 def ranked_cvss(net):
@@ -118,8 +118,8 @@ def run_quality(seeds: int, samples: int, brute_limit: int, ws: int = 30, vr: fl
         paths = [p for ps in paths_to_all(A, INTERNET, J, 50).values() for p in ps]
 
         old = [s.patch for s in greedy_plan(A, paths, 20)]
-        orders = {"top-50 greedy": old, "CVSS-first": ranked_cvss(net),
-                  "EPSS-first": ranked_epss(net)}
+        orders = {"top-50 greedy": old, "Route-count": route_count_order(net, A, paths),
+                  "CVSS-first": ranked_cvss(net), "EPSS-first": ranked_epss(net)}
         exact = plan_hardening(A, J, with_bottlenecks=False)
         need["SEVER-Cut"].append(len(exact.controls))
         for name, order in orders.items():

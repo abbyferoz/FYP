@@ -21,6 +21,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from apg import cvss
 from apg.model import Vuln
 
 DATA = Path(__file__).resolve().parent.parent / "data"
@@ -150,8 +151,8 @@ def build_vulns(
     KEV supplies known-exploited status.
     EPSS supplies exploit probability estimates and percentiles.
 
-    CVEs without a CVSS v3 vector are dropped because the current scoring engine
-    cannot score them consistently.
+    CVEs whose vector apg/cvss.py cannot score (neither v3.x nor v2) are dropped.
+    v2-scored CVEs (O11) are kept and marked with cvss_version "2.0".
     """
 
     out: dict[str, Vuln] = {}
@@ -159,7 +160,9 @@ def build_vulns(
     for cve_id, rec in nvd.items():
         vector = rec.get("vector", "")
 
-        if not vector.startswith("CVSS:3"):
+        try:
+            ver = cvss.version(vector)
+        except ValueError:
             continue
 
         k = kev.get(cve_id)
@@ -187,6 +190,7 @@ def build_vulns(
                 "percentile"
             ),
             source="nvd",
+            cvss_version=rec.get("cvss_version") or ("3.1" if ver == "3" else "2.0"),
         )
 
     return out

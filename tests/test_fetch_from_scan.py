@@ -66,7 +66,8 @@ def test_add_seeds_appends_only_new_ids_once(sandbox):
 
 
 def test_extend_leaves_existing_entries_and_snapshot_dates_alone(sandbox):
-    report = ff.extend_catalog(["CVE-2011-2523", "CVE-2010-4220", "CVE-2010-4221"], None, 0)
+    report = ff.extend_catalog(["CVE-2011-2523", "CVE-2010-4220", "CVE-2010-4221"], None, 0,
+                               allow_v2=False)
     nvd = json.loads(sandbox["nvd"].read_text())
     epss = json.loads(sandbox["epss"].read_text())
     assert nvd["entries"]["CVE-2011-2523"]["vector"] == "OLD"            # not refetched
@@ -76,15 +77,38 @@ def test_extend_leaves_existing_entries_and_snapshot_dates_alone(sandbox):
     assert "CVE-2010-4220" in nvd["entries"] and "CVE-2010-4220" in epss["entries"]
     assert nvd["_meta"]["skipped_no_v3"] == ["CVE-2010-4221"]
     assert report == {"requested": 3, "already_cached": 1, "added": 1, "v2_only": 1,
-                      "failed": 0, "epss_added": 1}
+                      "scored_with_v2": 0, "failed": 0, "epss_added": 1}
     assert not any(ff.KEV_URL in c for c in sandbox["calls"])           # KEV untouched
 
 
 def test_rerun_does_not_ask_nvd_again_for_known_v2_only_cves(sandbox):
-    ff.extend_catalog(["CVE-2010-4221"], None, 0)
+    ff.extend_catalog(["CVE-2010-4221"], None, 0, allow_v2=False)
+    sandbox["calls"].clear()
+    ff.extend_catalog(["CVE-2010-4221"], None, 0, allow_v2=False)
+    assert sandbox["calls"] == []
+
+
+def test_v2_only_cves_are_scored_with_v2_by_default(sandbox):
+    report = ff.extend_catalog(["CVE-2010-4220", "CVE-2010-4221"], None, 0)
+    nvd = json.loads(sandbox["nvd"].read_text())
+    rec = nvd["entries"]["CVE-2010-4221"]
+    assert rec["vector"] == "AV:N/AC:L/Au:N/C:P/I:P/A:P" and rec["nvd_base_score"] == 7.5
+    assert nvd["_meta"]["scored_with_v2"] == ["CVE-2010-4221"]
+    assert report["added"] == 2 and report["scored_with_v2"] == 1 and report["v2_only"] == 0
+
+
+def test_v2_on_fetches_cves_an_earlier_v3_only_run_skipped(sandbox):
+    ff.extend_catalog(["CVE-2010-4221"], None, 0, allow_v2=False)
     sandbox["calls"].clear()
     ff.extend_catalog(["CVE-2010-4221"], None, 0)
-    assert sandbox["calls"] == []
+    nvd = json.loads(sandbox["nvd"].read_text())
+    assert "CVE-2010-4221" in nvd["entries"] and nvd["_meta"]["skipped_no_v3"] == []
+    assert any(c.startswith(ff.NVD_API) for c in sandbox["calls"])
+
+
+def test_v3_is_still_preferred_when_both_exist():
+    both = {**V2_ONLY, **V3}
+    assert ff.pick_cvss(both)["cvssData"]["vectorString"].startswith("CVSS:3.1")
 
 
 def test_epss_is_requested_in_batches(sandbox):
@@ -93,3 +117,12 @@ def test_epss_is_requested_in_batches(sandbox):
     epss_calls = [c for c in sandbox["calls"] if c.startswith(ff.EPSS_API)]
     assert len(epss_calls) == 3                                           # 50 + 50 + 14
     assert json.loads(sandbox["epss"].read_text())["_meta"]["count"] == 1 + len(ids)
+
+
+def test_scan_coverage_splits_by_cvss_version():
+    from apg.model import Vuln
+    from scripts.scan_coverage import coverage
+    cat = {"CVE-2011-2523": Vuln("CVE-2011-2523", "t", "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"),
+           "CVE-2010-4478": Vuln("CVE-2010-4478", "t", "AV:N/AC:L/Au:N/C:P/I:P/A:P", cvss_version="2.0")}
+    c = coverage([REAL_SCAN], cat)
+    assert (c["reported"], c["v3"], c["v2"], c["missing"]) == (417, 1, 1, 415)

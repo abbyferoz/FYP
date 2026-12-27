@@ -2,6 +2,41 @@
 
 ---
 
+## Proposal work plan, continued — 2026-12-27 (local, not pushed)
+
+**O11: coverage and the route-count baseline**
+- `apg/remediation.py`: route-count baseline (`route_count_order`, `route_count_plan`): rank
+  findings by how many retained routes each breaks alone. Added to E6 (`hardening_experiment`)
+  and E4b (`reachability_check`). It needs 1.41 / 2.01 fixes to cut every jewel off against
+  SEVER-Cut's 1.28 / 1.67 and CVSS-first's 4.25 / 5.49. All earlier E6 numbers unchanged.
+- CVSS v2: `apg/cvss.py` scores v2 vectors (10 published scores reproduced); probabilities use
+  each version's own maximum exploitability; `fetch_feeds` falls back to v2 when NVD has no v3
+  (`--v3-only` for the old behaviour); the catalogue loads v2 records with `cvss_version`.
+- `scripts/scan_coverage.py`: how many of a scan's CVEs are scored with v3, v2, or missing.
+  The real fetch needs NVD access and has not been run.
+
+**Phase 4**
+- `scripts/tiebreak_check.py` (E6t): SEVER-Cut's results are identical under 10 random tie
+  orders on every network; the baselines' are not, and the default order flattered them
+  (CVSS-first 4.25 fixes by default, 8.1–9.4 at random).
+- `derive_attack_graph` builds each attack option once and adds edges in bulk: 8.1 s → 3.6 s
+  at 1,012 hosts, identical graphs (`tests/test_attackgraph_build.py` keeps the old code as
+  the reference). Zone aggregation is the next step and is not done.
+
+**O12**
+- R-GCN (`apg/gnn.py: RGCNLink`), reachability typed by service class
+  (`apg/lateral.py: typed_edges`), precision@10/20, and the "does the first fix change"
+  comparison in E7c. E7 rerun: R-GCN ≈ GraphSAGE on ranking; with a strong clue it is the first
+  learned model to match the role prior after a breach (120/120 at 30% of candidates, 5.78
+  fixes against 5.93). GraphSAGE moved slightly because JAX went 0.12.1 → 0.12.2; research
+  packages are now pinned.
+- `apg/bloodhound.py` + `import_scan --bloodhound`: real sessions and admin rights from
+  SharpHound/BloodHound CE JSON (nested groups, zip input, host matching). Round trips exact;
+  not yet run on a real collection.
+- 343 tests.
+
+---
+
 ## O12: credential steps a scan cannot see — 2026-12-15 (local, not pushed)
 
 - `apg/generator.py`: optional `admin_signal` / `admin_noise` add a scan-visible clue

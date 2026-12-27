@@ -107,3 +107,32 @@ def test_assume_breach_foothold_is_never_bought_off_and_hygiene_closes_cred_path
     plan = plan_hardening(T, J, cred_cost=1, cost=breach_cost, with_bottlenecks=False)
     assert not any(len(c) == 2 and c[1] == "phish" for c in plan.min_cut)
     assert not RiskOracle(T, J).reachable(frozenset(plan.min_cut))
+
+
+def test_typed_edges_cover_reachability_and_classify_admin_ports():
+    from apg.lateral import RELATIONS, typed_edges
+    g = build(2)
+    e = g.rel_edges
+    assert e.shape[0] == 3 and set(e[2]) <= set(range(len(RELATIONS)))
+    assert {(a, b) for a, b in zip(e[0], e[1])} == {(a, b) for a, b in zip(*g.edge_index)}
+    admin = RELATIONS.index("admin")
+    for a, b in g.pairs[:50]:          # every candidate pair reaches an admin port
+        assert ((e[0] == a) & (e[1] == b) & (e[2] == admin)).any()
+
+
+def test_precision_at_k_is_reported():
+    pytest.importorskip("sklearn")
+    from apg.lateral import scores
+    g = build(0)
+    perfect = scores([g], [g.y.copy()])
+    assert perfect["P@10"] == 1.0 and perfect["R-precision"] == 1.0 and perfect["AUC-PR"] == 1.0
+
+
+def test_rgcn_trains_and_predicts():
+    pytest.importorskip("jax")
+    from apg.gnn import RGCNLink
+    tr = [build(s, admin_signal=0.75, admin_noise=0.05) for s in range(3)]
+    va = [build(5, admin_signal=0.75, admin_noise=0.05)]
+    m = RGCNLink(epochs=2).fit(tr, va)
+    p = m.predict(va[0])
+    assert p.shape == va[0].y.shape and np.all((p >= 0) & (p <= 1)) and len(m.history) == 2

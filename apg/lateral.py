@@ -68,6 +68,40 @@ def true_cred_edges(net: Network) -> set[tuple[str, str]]:
             and any(o.kind == "cred" for o in d["options"])}
 
 
+# Relation types for the R-GCN: which kind of service on v the source u can reach.
+REL_PORTS = {
+    "admin": (135, 445, 3389, 5985),
+    "web": (80, 443, 8080, 8090),
+    "database": (1433, 3306, 5432),
+    "directory": (88, 389, 636),
+    "other": (),                      # anything else, e.g. SSH
+}
+RELATIONS = tuple(REL_PORTS)
+
+
+def _relation(port: int) -> int:
+    for i, (_, ports) in enumerate(REL_PORTS.items()):
+        if port in ports:
+            return i
+    return RELATIONS.index("other")
+
+
+def typed_edges(net: Network, ids: list[str]) -> np.ndarray:
+    """Scan-observable reachability split by service class: rows src, dst, relation. One
+    edge per (u, v, relation) where u can reach some open port of that class on v."""
+    pos = {h: i for i, h in enumerate(ids)}
+    rows = set()
+    for u, hu in net.hosts.items():
+        for v, hv in net.hosts.items():
+            if u == v:
+                continue
+            for s in hv.services:
+                if net.allows(hu.zone, hv.zone, s.port):
+                    rows.add((pos[u], pos[v], _relation(s.port)))
+    rows = sorted(rows)
+    return np.asarray(rows, dtype=np.int64).T.reshape(3, -1)
+
+
 def observable_edges(net: Network, ids: list[str]) -> np.ndarray:
     """Scan-observable reachability between hosts (u can reach some open port on v)."""
     pos = {h: i for i, h in enumerate(ids)}
@@ -89,6 +123,7 @@ class Graph:
     edge_index: np.ndarray        # observable reachability, 2 x m
     pairs: np.ndarray             # candidate pairs as node indices, n x 2
     y: np.ndarray                 # labels, n
+    rel_edges: np.ndarray | None = None   # typed reachability, 3 x m' (src, dst, relation)
 
     def pair_features(self) -> np.ndarray:
         u, v = self.pairs[:, 0], self.pairs[:, 1]
@@ -109,7 +144,8 @@ def build(seed: int, **gen_kw) -> Graph:
     assert truth <= set(cands), "a true credential step outside the candidate set"
     return Graph(seed, net, ids, x, observable_edges(net, ids),
                  np.asarray([(pos[u], pos[v]) for u, v in cands], dtype=np.int64),
-                 np.asarray([(u, v) in truth for u, v in cands], dtype=np.float32))
+                 np.asarray([(u, v) in truth for u, v in cands], dtype=np.float32),
+                 typed_edges(net, ids))
 
 
 # --------------------------------------------------------------------------------------
@@ -155,13 +191,17 @@ def scores(graphs: list[Graph], preds: list[np.ndarray]) -> dict[str, float]:
     from sklearn.metrics import average_precision_score, brier_score_loss, roc_auc_score
     y = np.concatenate([g.y for g in graphs])
     p = np.concatenate(preds)
-    rprec = []
-    for g, q in zip(graphs, preds):        # precision in the top-|true| pairs, per network
+    rprec, p10, p20 = [], [], []
+    for g, q in zip(graphs, preds):        # precision in the top-k pairs, per network
+        order = np.argsort(-q, kind="stable")
         k = int(g.y.sum())
         if k:
-            rprec.append(float(g.y[np.argsort(-q, kind="stable")[:k]].mean()))
+            rprec.append(float(g.y[order[:k]].mean()))
+        p10.append(float(g.y[order[:10]].mean()))
+        p20.append(float(g.y[order[:20]].mean()))
     return {"AUC-PR": float(average_precision_score(y, p)), "ROC-AUC": float(roc_auc_score(y, p)),
-            "R-precision": float(np.mean(rprec)), "Brier": float(brier_score_loss(y, p)),
+            "R-precision": float(np.mean(rprec)), "P@10": float(np.mean(p10)),
+            "P@20": float(np.mean(p20)), "Brier": float(brier_score_loss(y, p)),
             "base rate": float(y.mean())}
 
 

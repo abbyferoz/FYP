@@ -29,9 +29,9 @@ from apg.attackgraph import INTERNET, derive_attack_graph
 from apg.generator import generate_network
 from apg.model import Network
 from apg.paths import path_probability, paths_to_all
-from apg.remediation import baseline_risk, cvss_plan, epss_plan, greedy_plan
+from apg.remediation import baseline_risk, cvss_plan, epss_plan, greedy_plan, route_count_plan
 
-STRATEGIES = ("graph-aware", "CVSS-first", "EPSS-first")
+STRATEGIES = ("graph-aware", "route-count", "CVSS-first", "EPSS-first")
 
 
 def rediscovered(net: Network, patched: set) -> tuple[float, int]:
@@ -80,6 +80,7 @@ def main() -> None:
 
         plans = {
             "graph-aware": greedy_plan(A, paths, a.n),
+            "route-count": route_count_plan(net, A, paths, a.n),
             "CVSS-first": cvss_plan(net, A, paths, a.n),
             "EPSS-first": epss_plan(net, A, paths, a.n),
         }

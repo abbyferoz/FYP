@@ -110,9 +110,41 @@ def test_scope_change_raises_the_score():
 
 # --- Input validation ---------------------------------------------------------------
 
-def test_rejects_cvss_v2_vector():
+# CVSS v2 (O11): published base scores of standard vectors, from the FIRST v2 guide and NVD.
+@pytest.mark.parametrize("vector,base,expl,impact", [
+    ("AV:N/AC:L/Au:N/C:P/I:P/A:P", 7.5, 10.0, 6.4),
+    ("AV:N/AC:L/Au:N/C:C/I:C/A:C", 10.0, 10.0, 10.0),
+    ("AV:N/AC:M/Au:N/C:N/I:P/A:N", 4.3, 8.6, 2.9),
+    ("AV:N/AC:L/Au:N/C:N/I:N/A:P", 5.0, 10.0, 2.9),
+    ("AV:L/AC:L/Au:N/C:C/I:C/A:C", 7.2, 3.9, 10.0),
+    ("AV:N/AC:M/Au:N/C:P/I:P/A:P", 6.8, 8.6, 6.4),
+    ("AV:N/AC:L/Au:S/C:P/I:P/A:P", 6.5, 8.0, 6.4),
+    ("AV:N/AC:H/Au:N/C:P/I:P/A:P", 5.1, 4.9, 6.4),
+    ("AV:L/AC:L/Au:N/C:P/I:N/A:N", 2.1, 3.9, 2.9),
+    ("AV:N/AC:L/Au:N/C:N/I:N/A:N", 0.0, 10.0, 0.0),
+])
+def test_cvss_v2_matches_published_scores(vector, base, expl, impact):
+    s = cvss.score(vector)
+    assert (s.base, s.exploitability, s.impact, s.version) == (base, expl, impact, "2")
+
+
+def test_v2_probability_uses_the_v2_maximum():
+    from apg.model import Vuln
+    from apg.scoring import exploit_probability, grants_foothold
+    full = Vuln("CVE-X", "t", "AV:N/AC:L/Au:N/C:P/I:P/A:P")
+    medium = Vuln("CVE-Y", "t", "AV:N/AC:M/Au:N/C:N/I:N/A:P")
+    assert exploit_probability(full) == 0.99                       # 10.0 / 10.0, capped
+    assert exploit_probability(medium) == pytest.approx(0.86)
+    assert grants_foothold(full) and not grants_foothold(medium)  # I:P vs I:N
+
+
+def test_rejects_incomplete_vectors():
     with pytest.raises(ValueError):
-        cvss.score("AV:N/AC:L/Au:N/C:P/I:P/A:P")
+        cvss.score("AV:N/AC:L/Au:N/C:P")
+    with pytest.raises(ValueError):
+        cvss.score("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H")
+    with pytest.raises(ValueError):
+        cvss.score("hello")
 
 
 def test_rejects_garbage():

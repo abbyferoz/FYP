@@ -39,7 +39,10 @@ has a credential step *u → v* (`true_cred_edges`). All true steps are candidat
 30-workstation networks: 1,346 candidates, about 197 true (base rate 0.146).
 
 **Features** (scan-visible only, `scan_view` strips sessions and rights): role and zone
-one-hot, open-port multi-hot, CVE count; pair feature = same-zone flag.
+one-hot, open-port multi-hot, CVE count; pair feature = same-zone flag. The proposal also
+lists the operating system. The generator assigns no OS separately from role and services, so
+in synthetic data an OS feature would repeat information the model already has; it belongs in
+the feature set once real scans (nmap's OS guess, kept by `apg/nmap_import.py`) are used.
 
 **The clue.** In the default generator, which host an admin logs on to is chosen at random,
 so no scan feature can reveal it: prediction is capped by design. Real networks leak hints
@@ -57,16 +60,18 @@ predict it?" into "how much signal does prediction need?".
 | Role prior | rate of true steps per (role of *u*, role of *v*) in training |
 | Logistic regression | on [features of *u*, features of *v*, same-zone] |
 | GraphSAGE (JAX) | 2 layers, mean aggregation over in- and out-neighbours of the scan-derived reachability graph, MLP decoder on [h_u, h_v, pair features]; best epoch by validation AUC-PR |
+| R-GCN (JAX) | the same, but one weight matrix per relation and direction, where the relation is the class of service *u* can reach on *v*: admin, web, database, directory, other (Schlichtkrull et al., 2018) |
 
 **Splits by network, never by pair:** seeds 0–59 train, 60–79 validation (early stopping,
 threshold τ by best F1), 80–199 test. Metrics: AUC-PR (the main one; random = base rate),
-ROC-AUC, R-precision per network, Brier.
+ROC-AUC, R-precision and precision@20 per network, Brier.
 
 **Downstream (the part that matters to SEVER).** For each test network plan on:
 scan only (what SEVER does today without session data); scan + predicted steps (thresholded
 at τ, or every candidate weighted by p̂); every candidate assumed real; the true graph
 (oracle). Judge every plan on the **true** graph: are all crown jewels cut off, how many
-fixes, how much risk is left with a budget of 1 or 2 fixes. Predicted steps are added as
+fixes, how much risk is left with a budget of 1 or 2 fixes, and (the proposal's question)
+does the first fix match the one planned on the true graph. Predicted steps are added as
 `inferred` credential options with probability 0.5 × p̂ that no patch removes.
 Two attacker starts: the internet (E7c, patches only), and **assume breach** (E7e): one
 workstation per network is already phished, and *credential hygiene on a host* (no reusable
@@ -76,25 +81,28 @@ admin session left on it) is allowed as a fix at the same cost as a patch.
 
 See `docs/EXPERIMENTS.md` § E7 for the tables. In short:
 
-* **Without a clue** GraphSAGE reaches AUC-PR 0.519 (role prior 0.453, logistic regression
-  0.500, random 0.146). Most of what is learnable is the role structure.
-* **With a clue** both learned models track its strength; GraphSAGE is ahead of logistic
-  regression at every strength (AUC-PR 0.581 / 0.701 / 0.831 / 0.900 at *s* = 0.25 / 0.5 /
-  0.75 / 0.9, against 0.561 / 0.672 / 0.797 / 0.868). The margin is small (0.02–0.035).
+* **Without a clue** GraphSAGE reaches AUC-PR 0.519 and R-GCN 0.512 (role prior 0.453,
+  logistic regression 0.500, random 0.146). Most of what is learnable is the role structure.
+* **With a clue** the learned models track its strength. GraphSAGE and R-GCN are level with
+  each other and ahead of logistic regression at every strength (AUC-PR 0.581 / 0.701 / 0.831 /
+  0.900 for GraphSAGE and 0.580 / 0.702 / 0.835 / 0.900 for R-GCN at *s* = 0.25 / 0.5 / 0.75 /
+  0.9, against 0.561 / 0.672 / 0.797 / 0.868). Typing edges by service class adds nothing
+  measurable on these networks. P@20 is 0.996–1.000 for every model: it does not separate them.
 * **Size:** trained on 30-workstation networks, tested on 100-workstation ones (base rate
-  falls to 0.055), GraphSAGE keeps ROC-AUC 0.906 and AUC-PR 0.610 (logistic 0.892 / 0.588,
-  prior 0.699 / 0.336).
+  falls to 0.055): GraphSAGE AUC-PR 0.612 / ROC-AUC 0.909, R-GCN 0.623 / 0.895 (logistic
+  0.588 / 0.892, prior 0.336 / 0.699).
 * **Downstream, attacker on the internet (E7c):** planning on the scan alone leaves crown
-  jewels reachable on the true graph in 35 of 79 networks (44%), with 33.6% of the risk left.
-  Planning as if every candidate step were real cuts all 79 with the oracle's mean of 1.30
-  fixes, and the best single fix leaves 20.2% against the oracle's 20.0%. Here prediction has
+  jewels reachable on the true graph in 35 of 79 networks (44%), with 33.6% of the risk left,
+  and picks a different first fix from the oracle in 35 of 79. Planning as if every candidate
+  step were real cuts all 79 with the oracle's mean of 1.30 fixes and the same first fix in 74
+  of 79; the best single fix leaves 20.2% against the oracle's 20.0%. Here prediction has
   almost nothing to add: the cheapest cut sits at the perimeter.
 * **Downstream, assume breach (E7e), the main finding:** with a phished workstation and
   credential hygiene allowed as a fix, the scan alone cuts 1 of 120 networks; assuming every
   candidate cuts all 120 but needs 22.1 fixes against the oracle's 3.4. Adding the role
-  prior's top 15% of candidates cuts all 120 with 5.9 fixes. GraphSAGE, the best ranker by
-  AUC-PR, reaches 120/120 only with a strong clue and 70% of candidates included, and without a
-  clue never passes 56/120 below 100%.
+  prior's top 15% of candidates cuts all 120 with 5.9 fixes. Without a clue, GraphSAGE never
+  passes 56/120 and R-GCN 95/120 below 100% of candidates. With a strong clue (0.75), R-GCN
+  is the first learned model to match the prior: 120/120 at 30% of candidates with 5.78 fixes.
 
 ## 5. What this means for SEVER
 
@@ -105,8 +113,8 @@ See `docs/EXPERIMENTS.md` § E7 for the tables. In short:
 3. Assume breach: assuming everything is safe but 6.5× too expensive. Ranking candidates by a
    role prior and including the top 15% is safe on every test network at 1.7× the oracle's fixes.
    This is the setting where prediction pays.
-4. **Research finding:** better average link prediction (GraphSAGE > logistic > prior on
-   AUC-PR) gave *worse* plans. A plan fails if one step on the only route to a crown jewel is
+4. **Research finding:** better average link prediction (GraphSAGE and R-GCN > logistic >
+   prior on AUC-PR) gave *worse* plans without a clue, and at best equal ones with a strong clue. A plan fails if one step on the only route to a crown jewel is
    missed, so what matters is recall on the steps that lead to jewels, not accuracy over all
    pairs. The next step is to train for that directly: weight each candidate by whether it lies
    on a route to a crown jewel, or learn the scores end to end through the planner
@@ -124,13 +132,26 @@ See `docs/EXPERIMENTS.md` § E7 for the tables. In short:
 * Probability 0.5 × p̂ for predicted steps is our choice, not calibrated on data.
 * Assume breach uses one phished workstation per network, chosen by seed, and prices
   credential hygiene on a host like one patch.
-* GraphSAGE is implemented in JAX because PyTorch would not install in our build environment;
-  the architecture is standard and the code is ~150 lines (`apg/gnn.py`).
+* GraphSAGE and R-GCN are implemented in JAX because PyTorch would not install in our build
+  environment; the architectures are standard (`apg/gnn.py`). Their thresholded and
+  partial-inclusion planning results moved by a few networks when JAX went from 0.12.1 to
+  0.12.2 (see EXPERIMENTS.md § E7, reproducibility note); the conclusions did not.
 
-## 7. Reproduce
+## 7. Real identity data: BloodHound import
+
+The ground truth these models are measured against exists in real networks as Active Directory
+data. `apg/bloodhound.py` reads SharpHound/BloodHound CE JSON (computers, users, groups, or the
+collector's zip), expands nested groups, matches computers to scanned hosts by short name (or a
+given map), and fills in sessions and admin rights; `import_scan --bloodhound` uses it. Round
+trips through `export_bloodhound` reproduce every credential step of generated networks
+exactly (tested on 4 networks), but the reader has **not yet been run on a real SharpHound
+collection**: the format was written from the documented schema. With real collections, the
+E7 measurement can be repeated on real labels, which is what the synthetic results cannot show.
+
+## 8. Reproduce
 
 ```bash
 pip install -r requirements-research.txt          # scikit-learn, jax[cpu], optax
-python -m scripts.lateral_experiment              # E7a-c and E7e, about 10 minutes on 2 cores
+python -m scripts.lateral_experiment              # E7a-c and E7e, about 12 minutes on 2 cores
 python -m pytest tests/test_lateral.py
 ```

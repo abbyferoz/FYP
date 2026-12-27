@@ -16,7 +16,7 @@ class Vuln:
     """
     cve_id: str
     title: str
-    vector: str          # CVSS v3.1 vector string
+    vector: str          # CVSS v3.x vector string, or a v2 vector (no "CVSS:" prefix)
     kev: bool = False    # listed in CISA Known Exploited Vulnerabilities
     nvd_base: float | None = None    # NVD's published base score, for cross-checking
     published: str = ""              # NVD publication date, YYYY-MM-DD
@@ -26,6 +26,7 @@ class Vuln:
     epss: float | None = None
     epss_percentile: float | None = None
     source: str = "nvd"		    # "nvd" | "manual"
+    cvss_version: str = "3.1"       # "3.1" | "3.0" | "2.0": which CVSS scored this CVE
 
 
 @dataclass

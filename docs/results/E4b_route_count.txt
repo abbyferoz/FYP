@@ -1,0 +1,20 @@
+71 networks with attack paths (29 skipped: no path to any crown jewel)
+Mean crown jewels reachable before patching: 3.00
+Baseline paths retained per crown jewel: k=50
+
+strategy    | patches | fixed-path residual | re-discovered risk | jewels still reachable
+------------+---------+---------------------+--------------------+-----------------------
+graph-aware |       1 |                5.6% |              22.4% | 0.76
+graph-aware |       5 |                0.0% |               0.0% | 0.00
+route-count |       1 |                5.7% |              25.5% | 0.89
+route-count |       5 |                0.0% |               0.0% | 0.00
+CVSS-first  |       1 |               58.1% |              93.6% | 2.92
+CVSS-first  |       5 |                5.1% |              20.7% | 0.68
+EPSS-first  |       1 |               97.7% |              99.9% | 3.00
+EPSS-first  |       5 |               31.4% |              67.8% | 2.20
+
+Networks with every crown jewel unreachable after 5 patches:
+  graph-aware: 71/71
+  route-count: 71/71
+  CVSS-first : 55/71
+  EPSS-first : 19/71

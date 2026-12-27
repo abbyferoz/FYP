@@ -27,7 +27,7 @@ from statistics import mean
 import numpy as np
 
 from apg.attackgraph import INTERNET, derive_attack_graph
-from apg.gnn import GraphSAGELink
+from apg.gnn import GraphSAGELink, RGCNLink
 from apg.hardening import RiskOracle, plan_hardening
 from apg.lateral import (PairLogReg, RolePrior, augment, best_threshold, breach, breach_cost,
                          breach_point, build, host_level, scan_view, scores)
@@ -42,13 +42,14 @@ def graphs(seeds, signal, **kw):
 
 def models(tr, va):
     out = {"Role prior": RolePrior().fit(tr), "Logistic regression": PairLogReg().fit(tr),
-           "GraphSAGE": GraphSAGELink(epochs=30).fit(tr, va)}
+           "GraphSAGE": GraphSAGELink(epochs=30).fit(tr, va),
+           "R-GCN": RGCNLink(epochs=30).fit(tr, va)}
     return out
 
 
 def part_a(signals):
     print("E7a  Prediction quality on 120 test networks (pairs pooled; R-precision per network)\n")
-    print("     clue strength | model               | AUC-PR | ROC-AUC | R-precision | Brier")
+    print("     clue strength | model               | AUC-PR | ROC-AUC | R-precision | P@20  | Brier")
     trained = {}
     for s in signals:
         tr, va, te = graphs(TRAIN, s), graphs(VAL, s), graphs(TEST, s)
@@ -59,7 +60,7 @@ def part_a(signals):
             r = scores(te, [m.predict(g) for g in te])
             base = r["base rate"]
             print(f"     {s:13.2f} | {name:19s} | {r['AUC-PR']:6.3f} | {r['ROC-AUC']:7.3f} |"
-                  f" {r['R-precision']:11.3f} | {r['Brier']:.3f}")
+                  f" {r['R-precision']:11.3f} | {r['P@20']:.3f} | {r['Brier']:.3f}")
         print(f"     {'':13s} | {'(random)':19s} | {base:6.3f} |   0.500 |")
     return trained
 
@@ -87,7 +88,7 @@ def part_c(signals, trained=None):
     print("\nE7c  SEVER-Cut planned on different graphs, judged on the TRUE graph (test networks"
           " with a reachable crown jewel)\n")
     print("     clue | planned on                          | all jewels cut off | fixes | risk left"
-          " | risk left, 1 fix | 2 fixes")
+          " | risk left, 1 fix | 2 fixes | first fix = oracle's")
     for s in signals:
         if trained and s in trained:
             ms, va, te = trained[s]
@@ -109,8 +110,13 @@ def part_c(signals, trained=None):
                 p = m.predict(g)
                 plans[f"{n}, thresholded"] = augment(A_scan, g, p, taus[n])
                 plans[f"{n}, weighted"] = augment(A_scan, g, p, 1e-9)
+            first_true = None
             for k, A in plans.items():
-                r = judge(o, base, plan_hardening(A, J, with_bottlenecks=False).min_cut)
+                full = plan_hardening(A, J, with_bottlenecks=False)
+                r = judge(o, base, full.min_cut)
+                first = full.controls[0] if full.controls else None
+                first_true = first if k == "True graph (oracle)" else first_true
+                r["first"] = first == first_true
                 for b in (1, 2):
                     steps = plan_hardening(A, J, budget=b, with_bottlenecks=False).steps
                     r[f"b{b}"] = judge(o, base, [st.control for st in steps])["risk"]
@@ -118,7 +124,8 @@ def part_c(signals, trained=None):
         for k, r in rows.items():
             print(f"     {s:4.2f} | {k:35s} | {sum(x['cut'] for x in r):3d}/{len(r)} ({100 * mean(x['cut'] for x in r):5.1f}%)"
                   f" | {mean(x['fixes'] for x in r):5.2f} | {mean(x['risk'] for x in r):8.1f}%"
-                  f" | {mean(x['b1'] for x in r):15.2f}% | {mean(x['b2'] for x in r):6.2f}%")
+                  f" | {mean(x['b1'] for x in r):15.2f}% | {mean(x['b2'] for x in r):6.2f}%"
+                  f" | {sum(x['first'] for x in r):3d}/{len(r)}")
         print()
 
 

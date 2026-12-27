@@ -258,6 +258,18 @@ Weighting buys 15–18% less downtime for 7–12% more patches. Neither plan eve
 crown jewel in these networks: the source-side cut already sits upstream of them.
 The dashboard's Bottlenecks tab switches between the two.
 
+### 7.x Two further checks (27 Dec 2026)
+
+**Route-count baseline (O11).** Ranking findings by how many retained routes each one breaks
+needs 1.41 / 2.01 fixes on average to cut every jewel off (rates 0.35 / 0.50), against
+SEVER-Cut's 1.28 / 1.67 and CVSS-first's 4.25 / 5.49. Most of the gain over score-only
+ordering comes from using the graph at all; the exact cut adds a smaller, consistent margin.
+
+**Tie order.** Re-planning every network with its graph built in 10 random orders and random
+tie-breaks leaves every SEVER-Cut result unchanged (0 of 71 networks change, on all three
+metrics). The baselines move, and the default host-name order flatters them: CVSS-first needs
+8.1–9.4 fixes with random tie order against 4.25 by default. Details: EXPERIMENTS.md § E6t.
+
 ## 8. What this does not claim
 
 - **Exactness holds inside the model**: OR-semantics, a single foothold per host, unit

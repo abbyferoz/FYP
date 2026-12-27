@@ -46,6 +46,15 @@ def blocked(o: Option, patched: frozenset | set) -> bool:
 
 
 def derive_attack_graph(net: Network, patched: frozenset | set = frozenset()) -> nx.DiGraph:
+    """The attack graph of `net` with `patched` fixes applied.
+
+    Options are immutable, so one Option object per (target, service, CVE) is shared by
+    every source that can reach it; the best probability per edge is kept as options are
+    collected. Both only remove repeated work: tests/test_attackgraph_build.py checks the
+    graph is identical, edge order and option order included, to the straightforward
+    version this replaced (Phase 4; 1,012 hosts: 8.1 s before, 3.6 s after, measured alone;
+    docs/results/phase4_graph_build.txt).
+    """
     A = nx.DiGraph()
     A.add_node(INTERNET, kind="internet", zone="internet", criticality=0)
 
@@ -67,10 +76,13 @@ def derive_attack_graph(net: Network, patched: frozenset | set = frozenset()) ->
     # different top-k paths between runs and the experiments were not reproducible.
     zones = sorted(set(zone_hosts) | {"internet"})
     opts: dict[tuple[str, str], list[Option]] = defaultdict(list)
+    best: dict[tuple[str, str], float] = {}
+    sources = {z: ([INTERNET] if z == "internet" else zone_hosts[z]) for z in zones}
 
     # Network exploits: a source can attack any vulnerable service its zone may reach.
     for t in net.hosts.values():
         for svc in t.services:
+            from_zones = None
             for cve in svc.cve_ids:
                 vuln = VULNS.get(cve)
 
@@ -86,32 +98,27 @@ def derive_attack_graph(net: Network, patched: frozenset | set = frozenset()) ->
                     continue
 
                 p = exploit_probability(vuln)
-
-                for zone in zones:
-                    if not net.allows(zone, t.zone, svc.port):
-                        continue
-
-                    for s in (
-                        [INTERNET]
-                        if zone == "internet"
-                        else zone_hosts[zone]
-                    ):
+                o = Option(
+                    "exploit",
+                    cve,
+                    p,
+                    f"exploit {cve} on {t.id}:{svc.port}",
+                    t.id,
+                    status="inferred",
+                    evidence=svc.evidence + (
+                        f"[INFERRED] model infers {cve} can provide a foothold on {t.id}",
+                        f"[INFERRED] exploit probability computed as {p:.3f}",
+                    ),
+                )
+                if from_zones is None:
+                    from_zones = [z for z in zones if net.allows(z, t.zone, svc.port)]
+                for zone in from_zones:
+                    for s in sources[zone]:
                         if s != t.id:
-                            opts[(s, t.id)].append(
-                                Option(
-                                    "exploit",
-                                    cve,
-                                    p,
-                                    f"exploit {cve} on {t.id}:{svc.port}",
-                                    t.id,
-                                    status="inferred",
-                                    evidence=svc.evidence
-+ (
-    f"[INFERRED] model infers {cve} can provide a foothold on {t.id}",
-    f"[INFERRED] exploit probability computed as {p:.3f}",
-),
-                                )
-                            )
+                            key = (s, t.id)
+                            opts[key].append(o)
+                            if p > best.get(key, -1.0):
+                                best[key] = p
 
     # Credential reuse: attacker on H harvests users logged in there and logs on where
     # they are admin.
@@ -136,7 +143,8 @@ def derive_attack_graph(net: Network, patched: frozenset | set = frozenset()) ->
                 and any(s.port == port for s in t.services)
                 for port in ADMIN_PORTS
             ):
-                opts[(h, t_id)].append(
+                key = (h, t_id)
+                opts[key].append(
                     Option(
                         "cred",
                         u,
@@ -146,15 +154,12 @@ def derive_attack_graph(net: Network, patched: frozenset | set = frozenset()) ->
                         source=h,
                     )
                 )
+                if CRED_THEFT_P > best.get(key, -1.0):
+                    best[key] = CRED_THEFT_P
 
-    for (s, t), options in sorted(opts.items()):
-        best = max(o.p for o in options)
-        A.add_edge(
-            s,
-            t,
-            p=best,
-            cost=edge_cost(best),
-            options=options,
-        )
+    A.add_edges_from(
+        (s, t, {"p": best[(s, t)], "cost": edge_cost(best[(s, t)]), "options": options})
+        for (s, t), options in sorted(opts.items())
+    )
 
     return A

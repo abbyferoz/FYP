@@ -1,0 +1,10 @@
+Phase 4: attack-graph construction time, before and after removing repeated work
+(vulnerability rate 0.35, 3 networks per size, mean; development sandbox CPU, 2 cores, measured while
+ another experiment ran on the same cores; graphs identical edge for edge. Measured alone, 1,012 hosts:
+ 8.1 s before, 3.6 s after.)
+
+ hosts |   edges  | before ms | after ms | speed-up
+   112 |     7145 |        27 |       23 |  1.18x
+   212 |    24844 |       186 |      104 |  1.79x
+   512 |   147711 |      2700 |     1448 |  1.86x
+  1012 |   580045 |      8589 |     5022 |  1.71x
