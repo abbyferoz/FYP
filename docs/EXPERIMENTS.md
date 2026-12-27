@@ -197,6 +197,8 @@ graph-aware, 56.2 / 37.1 / 13.3 / 4.5 / 2.8% for CVSS-first and 97.4 / 83.6 / 58
 
 ```
 python -m scripts.scale_experiment --seeds 20
+python -m scripts.hardening_experiment --seeds 100
+python -m scripts.hardening_experiment --scale --seeds 20
 ```
 
 Parameters: workstations ∈ {10, 30, 60, 100, 200}; vulnerability rate ∈ {0.20, 0.35, 0.50};
@@ -256,6 +258,33 @@ of 1,180 ms at 200 / 0.50. The structural columns were identical.
   vulnerability creates more alternative routes, so a single patch removes less. This is
   an observation about our generator, not a general law.
 
+## E6 — SEVER-Cut: exact minimum cut vs the top-50 greedy planner
+
+Added after the defence, in response to the jury's questions on bottleneck definition,
+algorithm and complexity. Method, proofs and full tables: [`ALGORITHM.md`](ALGORITHM.md).
+Raw output: `docs/results/E6_0.35.txt`, `E6_0.5.txt`, `E6d_scale.txt`.
+
+```
+python -m scripts.hardening_experiment --seeds 100
+python -m scripts.hardening_experiment --seeds 100 --vuln-rate 0.5
+python -m scripts.hardening_experiment --scale --seeds 20
+```
+
+Parameters: seeds 0–99, 30 workstations, rates 0.35 and 0.50, 300 Monte Carlo worlds per
+network (seeded, shared across plans), brute force wherever it needs at most 60,000 subsets
+(this covered every budgeted case). All metrics are computed on the rebuilt graph.
+
+| | SEVER-Cut | Top-50 greedy | CVSS-first | EPSS-first |
+|---|---:|---:|---:|---:|
+| Fixes to cut every jewel off, mean (rate 0.35) | **1.28** (minimal) | 1.35 | 4.25 | 9.49 |
+| Best-route risk left after 1 / 2 fixes | **19.4 / 2.2%** | 22.4 / 6.4% | 93.6 / 81.7% | 99.9 / 95.7% |
+| Expected loss left (MC) after 1 / 2 fixes | **22.7 / 2.5%** | 23.9 / 7.4% | 94.7 / 85.1% | 100.0 / 96.4% |
+| Brute-force optimal, budget 1 (rate 0.35 / 0.50) | **18/18, 45/45** | 6/18, 7/45 | — | — |
+| Planning time, 212 hosts, rate 0.50 | **70 ms** | 381 ms | — | — |
+
+Limitations: exact only under the model's OR-semantics; generated networks only; budget
+counted in fixes of cost 1; timings from the development sandbox CPU, planning step only.
+
 ## Reproducing everything
 
 ```cmd
@@ -266,6 +295,8 @@ python -m scripts.run_demo
 python -m scripts.compare_seeds --seeds 100
 python -m scripts.reachability_check --seeds 100
 python -m scripts.scale_experiment --seeds 20
+python -m scripts.hardening_experiment --seeds 100
+python -m scripts.hardening_experiment --scale --seeds 20
 python -m scripts.import_scan evidence\real_scan\metasploitable-vulners.xml --criticality 192.168.56.102=9
 ```
 

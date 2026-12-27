@@ -30,10 +30,19 @@ class Option:
     target: str      # host the option gives access to
     status: str = "inferred"
     evidence: tuple[str, ...] = ()
+    source: str = ""     # host the option is launched from (used to block credential reuse)
+
+
+def cred_control(user: str, host: str) -> tuple[str, str, str]:
+    """A non-patch control: stop `user` leaving a reusable admin session on `host`."""
+    return ("cred", user, host)
 
 
 def blocked(o: Option, patched: frozenset | set) -> bool:
-    return o.kind == "exploit" and (o.target, o.ref) in patched
+    """Patches are (host, CVE) pairs; credential controls are ("cred", user, source host)."""
+    if o.kind == "exploit":
+        return (o.target, o.ref) in patched
+    return cred_control(o.ref, o.source) in patched
 
 
 def derive_attack_graph(net: Network, patched: frozenset | set = frozenset()) -> nx.DiGraph:
@@ -112,6 +121,8 @@ def derive_attack_graph(net: Network, patched: frozenset | set = frozenset()) ->
         admin_targets[u].append(h)
 
     for u, h in net.sessions:
+        if cred_control(u, h) in patched:
+            continue
         src = net.hosts[h]
 
         for t_id in admin_targets[u]:
@@ -132,6 +143,7 @@ def derive_attack_graph(net: Network, patched: frozenset | set = frozenset()) ->
                         CRED_THEFT_P,
                         f"reuse {u} credentials harvested on {h}",
                         t_id,
+                        source=h,
                     )
                 )
 

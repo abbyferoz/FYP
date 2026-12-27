@@ -8,6 +8,7 @@ from apg.catalog import VULNS
 from apg.chokepoints import path_participation
 from apg.generator import generate_network
 from apg.infragraph import build_infrastructure_graph
+from apg.hardening import describe, plan_hardening
 from apg.paths import paths_to_all
 from apg.remediation import (
     baseline_risk,
@@ -242,6 +243,31 @@ def main() -> None:
             f"      selected: "
             f"{patch_label(e[i])}"
         )
+
+    print_sever_cut(A, jewels, a.patches)
+
+
+def print_sever_cut(A, jewels, budget: int) -> None:
+    """SEVER-Cut (apg/hardening.py): exact minimum cut, dominators, no path enumeration."""
+    plan = plan_hardening(A, jewels, budget)
+    bn = plan.bottlenecks
+    print("\n== SEVER-Cut: bottlenecks by definition")
+    print(f"  single fixes that cut every crown jewel off (dominators): "
+          f"{', '.join(describe(c) for c in bn.single_fix_all) or 'none'}")
+    for j in jewels:
+        print(f"  hosts on every route to {j:7s}: {', '.join(bn.chokepoint_hosts[j]) or 'none'}")
+    print(f"  minimum cut: {plan.min_cut_size:g} fix(es) cut every route to every jewel "
+          f"(max-flow min-cut, exact)")
+    print(f"\n== SEVER-Cut plan, budget {budget} ({plan.mode}"
+          + (f", best candidate: {plan.strategy}" if plan.mode == "budgeted" else "") + ")")
+    for i, s in enumerate(plan.steps, 1):
+        cvss = f"CVSS={s.cvss:.1f}" if s.cvss is not None else "non-patch control"
+        print(f"  {i}. {describe(s.control)} ({cvss}) -> best-route risk left "
+              f"{100 * s.risk_after / plan.baseline_risk:5.1f}%, "
+              f"jewels reachable {s.jewels_reachable}/{len(jewels)}")
+    if plan.mode == "exact" and len(plan.steps) < budget:
+        print(f"  The remaining {budget - len(plan.steps)} fix(es) of the budget are not needed "
+              f"to cut the jewels off.")
 
 
 if __name__ == "__main__":

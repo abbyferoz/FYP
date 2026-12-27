@@ -2,6 +2,29 @@
 
 ---
 
+## SEVER-Cut planner — 2026-11-17 (`algo/sever-cut`, local, not pushed)
+
+Response to the defence jury's questions on how bottlenecks are defined and found.
+
+- New `apg/hardening.py`: three explicit bottleneck definitions. Dominators give single
+  points of failure. Max-flow min-cut on a fix-split network gives the exact minimum set
+  of fixes that cuts every route to every crown jewel. Budgeted mode picks the best of
+  three polynomial candidates (cut prefix, risk-greedy, jewel-first) when the budget is
+  below the cut. No route enumeration; risk is one Dijkstra.
+- Exact hub compression of the flow network (46,000 → 2,721 edges at 212 hosts).
+- `Option.source` and credential controls `("cred", user, host)`: removing a reusable admin
+  session is now a blockable fix (off by default). Existing results are unchanged.
+- `scripts/hardening_experiment.py` (E6): fixes to full cut-off, risk at budgets 1/2/3/5,
+  an independent Monte Carlo expected-loss metric, brute-force optimality gap, and runtime.
+- `scripts/run_demo.py` prints the SEVER-Cut bottlenecks and plan.
+- `tests/test_hardening.py`: min cut checked against brute force and an uncompressed
+  reference, dominators against brute force, the risk oracle against an independent rebuild.
+  247 tests total.
+- `docs/ALGORITHM.md`: the method, why it is exact, complexity, results, limits, and answers
+  to the jury's questions.
+
+---
+
 ## Pre-defence consolidation — 2026-10-27 (`main`)
 
 Developed on `feature/provenance` → `feature/epss-comparison` →
