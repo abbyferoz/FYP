@@ -290,8 +290,32 @@ No experiment number changes.
 What is left: the graph has about 580,000 edges at 1,012 hosts because every workstation
 can reach every other one, and inserting them into networkx is now most of the time. The
 next step named in the proposal, zone aggregation (one node for hosts that are identical to
-the attacker: same zone, services, CVEs and identity relations), would remove that, but the
-cut it returns must be mapped back to hosts and proven equal to the full graph's. Not done yet.
+the attacker: same zone, services, CVEs and identity relations), removes that: see E5c.
+
+### E5c — Host classes: the exact cut without the full graph (Phase 4, 27 Dec 2026)
+
+`python -m scripts.aggregate_scale` → `docs/results/E5c_aggregate.txt`. `apg/aggregate.py` groups
+hosts an attacker cannot tell apart, computes the minimum cut on one host per group with each
+fix priced for the whole group, and expands the answer back to every host. The proof that this
+is the same cut is in the module docstring. It rests on one fact: the minimum cut closest to the
+internet is unique, so interchangeable hosts are always treated alike.
+
+| Hosts | Groups | Edges, full graph | Edges, groups | Full graph | Groups | Same fixes |
+|---:|---:|---:|---:|---:|---:|---:|
+| 42 | 22 | 851 | 263 | 4 ms | 2.7 ms | 5/5 |
+| 212 | 26 | 24,722 | 369 | 108 ms | 3.2 ms | 5/5 |
+| 512 | 27 | 147,143 | 421 | 1,058 ms | 4.7 ms | 5/5 |
+| 1,012 | 26 | 583,443 | 405 | 5,672 ms | 6.1 ms | 5/5 |
+| 10,012 | 27 | not built | 418 | — | 218 ms | — |
+| 50,012 | 27 | not built | 422 | — | 1,037 ms | — |
+
+Five networks per row, rate 0.35; time = build the graph + minimum cut. `tests/test_aggregate.py`
+also compares the two fix by fix on 250 random networks of cloned hosts, for three credential
+settings and two cost models.
+
+Limitations: our generator uses few host templates, so its networks compress unusually well. A
+real estate has more variety, hence more groups and a smaller gain. Budgets below the minimum
+cut still use the full graph, because fixing only some hosts of a group breaks the symmetry.
 
 ## E6 — SEVER-Cut: exact minimum cut vs the top-50 greedy planner
 
@@ -313,9 +337,9 @@ network (seeded, shared across plans), brute force wherever it needs at most 60,
 |---|---:|---:|---:|---:|---:|
 | Fixes to cut every jewel off, mean (rate 0.35) | **1.28** (minimal) | 1.35 | 1.41 | 4.25 | 9.49 |
 | Fixes to cut every jewel off, mean (rate 0.50) | **1.67** (minimal) | 1.90 | 2.01 | 5.49 | 14.41 |
-| Best-route risk left after 1 / 2 fixes (rate 0.35) | **19.4 / 2.2%** | 22.4 / 6.4% | 25.5 / 7.1% | 93.6 / 81.7% | 99.9 / 95.7% |
-| Best-route risk left after 1 / 2 fixes (rate 0.50) | **44.0 / 8.1%** | 52.0 / 17.5% | 51.9 / 26.8% | 99.2 / 88.6% | 99.8 / 99.2% |
-| Expected loss left (MC) after 1 / 2 fixes (rate 0.35) | **22.7 / 2.5%** | 23.9 / 7.4% | 27.5 / 8.3% | 94.7 / 85.1% | 100.0 / 96.4% |
+| Best-route risk left after 1 / 2 fixes (rate 0.35) | **19.4 / 2.1%** | 22.4 / 6.4% | 25.5 / 7.1% | 93.6 / 81.7% | 99.9 / 95.7% |
+| Best-route risk left after 1 / 2 fixes (rate 0.50) | **44.0 / 7.8%** | 52.0 / 17.5% | 51.9 / 26.8% | 99.2 / 88.6% | 99.8 / 99.2% |
+| Expected loss left (MC) after 1 / 2 fixes (rate 0.35) | **22.7 / 2.1%** | 23.9 / 7.4% | 27.5 / 8.3% | 94.7 / 85.1% | 100.0 / 96.4% |
 | Brute-force optimal, budget 1 (rate 0.35 / 0.50) | **18/18, 45/45** | 6/18, 7/45 | — | — | — |
 | Planning time, 212 hosts, rate 0.50 | **70 ms** | 381 ms | — | — | — |
 
@@ -326,29 +350,44 @@ ignore, "where does this sit?", in the simplest way. Reading: most of the gap be
 score-only orderings and SEVER-Cut is closed by using the graph at all (route-count needs
 1.41 fixes against CVSS-first's 4.25); SEVER-Cut's remaining edge over route-count is
 smaller but consistent: 9–17% fewer fixes (1.28 vs 1.41; 1.67 vs 2.01), and 5–19 points less
-risk left after one or two fixes. Adding the row changed no other number in these tables (checked line by line).
+risk left after one or two fixes. Adding the row changed no other number in these tables.
+
+**Correction (27 Dec 2026): which minimum cut is returned.** Several sets of fixes can be equally
+cheap. Our documents said SEVER-Cut returns the one closest to the internet, but the code used
+`networkx.minimum_cut`, which returns the one closest to the crown jewels. The code now does what
+the documents say, and among equally cheap sets it first prefers fewer fixes. The number of fixes
+(E6a) is unchanged in every network. The fixes themselves change in 14 of 71 networks at rate 0.35
+and 13 of 82 at rate 0.50. With two fixes the planner is slightly better (2.2 → 2.1% and 8.1 → 7.8%
+risk left; brute-force optimal in 11 of 12 cases instead of 9). Two results changed more, and
+earlier figures for them should no longer be quoted: the downtime saving (E6e, 15–18% → 5–7%) and
+planning on the scan alone (E7c, 44% → 20% of networks left open).
 
 ### E6t — Tie-break check (Phase 4)
 
-`python -m scripts.tiebreak_check --seeds 100 --draws 10` → `docs/results/tiebreak.txt`.
+`python -m scripts.tiebreak_check --seeds 100 --draws 10` → `docs/results/tiebreak.txt`
+(and `--vuln-rate 0.5` → `tiebreak_0.5.txt`).
 Each network is re-planned 10 times with its attack graph built in a random node, edge and
 option order and every finding given a random tie-break rank; metrics on the original graph.
-Rate 0.35, 71 networks.
+71 networks at rate 0.35 and 82 at rate 0.50.
 
-| Strategy | Fixes to cut off: default order | lowest–highest mean over 10 random orders | networks whose result changes |
-|---|---:|---:|---:|
-| SEVER-Cut | 1.28 | 1.28–1.28 | **0/71** |
-| Top-50 greedy | 1.35 | 1.71–2.39 | 9/71 (3 never cut off in some order) |
-| Route-count | 1.41 | 1.44–1.49 | 7/71 |
-| CVSS-first | 4.25 | 8.11–9.35 | 68/71 |
-| EPSS-first | 9.49 | 10.11–10.44 | 22/71 |
+| Strategy | Fixes to cut off, rate 0.35: default → 10 random orders | networks that change | rate 0.50: default → random | networks that change |
+|---|---:|---:|---:|---:|
+| SEVER-Cut | 1.28 → 1.28 | **0/71** | 1.67 → 1.67 | **0/82** |
+| Top-50 greedy | 1.35 → 1.62–2.14 | 9/71 | 1.90 → 1.96–2.85 | 15/82 |
+| Route-count | 1.41 → 1.45–1.49 | 7/71 | 2.01 → 2.05–2.12 | 16/82 |
+| CVSS-first | 4.25 → 8.20–9.24 | 68/71 | 5.49 → 13.37–15.28 | 81/82 |
+| EPSS-first | 9.49 → 9.97–10.41 | 22/71 | 14.41 → 14.95–15.29 | 14/82 |
+
+Ranges are the lowest and highest mean over the 10 orders. In some order the greedy planner never
+cut every jewel off in 3 networks (rate 0.35) and 7 (rate 0.50); its means leave those out, so they
+understate it.
 
 Reading: SEVER-Cut's results do not depend on tie order at all (also after 1 and 2 fixes).
 The baselines' do, and the default order (ties broken by host name) **flatters** them on this
-metric: CVSS-first needs about twice as many fixes (8.1–9.4) when equal scores are ordered at
+metric: CVSS-first needs two to three times as many fixes when equal scores are ordered at
 random, because host names happen to list servers near the crown jewels first. The published
 baseline figures are therefore optimistic for the baselines; the comparison's direction holds
-in every order. After 1 fix, CVSS-first's risk left is 86.0–91.5% at random against 93.6% by
+in every order. After 1 fix, CVSS-first's risk left is 87.3–92.4% at random against 93.6% by
 default, so the effect is not one-sided on every metric; see the file for all three metrics.
 
 Limitations: exact only under the model's OR-semantics; generated networks only; budget
@@ -391,19 +430,18 @@ first fix in the plan match the first fix planned on the true graph?
 | Planned on (clue 0 / clue 0.75) | All jewels cut off | Risk left | Risk left, best 1 fix | best 2 fixes | First fix = oracle's |
 |---|---:|---:|---:|---:|---:|
 | True graph (oracle) | 79/79 | 0.0% | 20.0% | 2.5% | 79/79 |
-| Scan only (SEVER without session data) | **44/79** | **33.6%** | **40.0%** | **34.4%** | **44/79** |
-| Every candidate assumed real | 79/79 | 0.0% | 20.2% | 2.5% | 74/79 |
-| Role prior, thresholded | 79/79 | 0.0% | 20.2% | 2.5% | 74/79 |
-| Logistic regression, thresholded | 70/79 / 78/79 | 7.4% / 1.3% | 23.8% / 21.3% | 8.6% / 3.7% | 67/79 / 75/79 |
-| GraphSAGE, thresholded | 79/79 / 77/79 | 0.0% / 2.0% | 20.2% / 21.3% | 2.5% / 3.7% | 74/79 / 74/79 |
-| R-GCN, thresholded | 79/79 / 78/79 | 0.0% / 1.3% | 20.2% / 21.3% | 2.5% / 3.7% | 74/79 / 75/79 |
-| GraphSAGE or R-GCN, weighted | 79/79 | 0.0% | 20.2% / 20.0% | 2.5% | 74/79 |
+| Scan only (SEVER without session data) | **63/79** | **17.8%** | **29.2%** | **18.7%** | **62/79** |
+| Every candidate assumed real | 79/79 | 0.0% | 20.2% | 2.5% | 77/79 |
+| Role prior, thresholded | 79/79 | 0.0% | 20.2% | 2.5% | 77/79 |
+| Logistic regression, thresholded | 79/79 | 0.0% | 20.5% / 20.0% | 2.6% / 2.5% | 77/79 |
+| GraphSAGE, thresholded | 79/79 / 78/79 | 0.0% / 0.8% | 20.2% / 20.0% | 2.5% | 77/79 / 76/79 |
+| R-GCN, thresholded | 79/79 | 0.0% | 20.2% / 20.0% | 2.5% | 77/79 |
+| GraphSAGE or R-GCN, weighted | 79/79 | 0.0% | 20.2% / 20.0% | 2.5% | 77/79 |
 
 Mean fixes in the full cut: 1.30 for every row except scan only (1.06) and GraphSAGE
-thresholded at clue 0.75 (1.29). The oracle beats "every candidate" at 1 fix on only 4 of 79
-networks: from the internet, the cheapest cut sits at the perimeter, so knowing the sessions
-barely matters once credential steps are modelled at all. Without them, the first fix is
-wrong in 35 of 79 networks.
+thresholded at clue 0.75 (1.29). From the internet, the cheapest cut sits at the perimeter, so
+knowing the sessions barely matters once credential steps are modelled at all. Without them, 16
+of 79 networks (20%) stay open and the first fix differs from the oracle's in 17 of 79.
 
 **E7e — assume breach.** One workstation per network is already phished (fixed per seed;
 no fix removes it). Fixes are patches and *credential hygiene on a host* (tiering / LAPS: no
@@ -413,15 +451,16 @@ added to the scan graph; the exact cut is judged on the true graph (all 120 test
 | Planned on | All jewels cut off | Mean fixes | Risk left |
 |---|---:|---:|---:|
 | True graph (oracle) | 120/120 | 3.42 | 0.0% |
-| Scan only | **1/120** | 1.92 | **63.9%** |
+| Scan only | **1/120** | 1.92 | **63.7%** |
 | Every candidate assumed real | 120/120 | **22.14** | 0.0% |
+| Role prior, top 10% (either clue) | 117/120 | 5.92 | 1.0% |
 | Role prior, top 15% (either clue) | **120/120** | **5.93** | 0.0% |
-| GraphSAGE, top 15%, clue 0 / 0.75 | 56/120 / 87/120 | 4.64 / 3.72 | 26.0% / 14.0% |
-| GraphSAGE, top 70%, clue 0 / 0.75 | 56/120 / 120/120 | 4.64 / 5.93 | 26.0% / 0.0% |
-| R-GCN, top 15%, clue 0 / 0.75 | 56/120 / 98/120 | 4.64 / 3.89 | 26.0% / 9.0% |
-| R-GCN, top 30%, clue 0 / 0.75 | 57/120 / **120/120** | 4.67 / **5.78** | 25.5% / 0.0% |
-| R-GCN, top 70%, clue 0 / 0.75 | 95/120 / 120/120 | 5.58 / 5.84 | 9.5% / 0.0% |
-| Logistic regression, top 70%, clue 0 / 0.75 | 34/120 / 96/120 | 3.20 / 8.27 | 34.9% / 7.8% |
+| GraphSAGE, top 15%, clue 0 / 0.75 | 17/120 / 84/120 | 4.64 / 3.72 | 40.7% / 14.9% |
+| GraphSAGE, top 70%, clue 0 / 0.75 | 17/120 / 120/120 | 4.64 / 5.93 | 40.7% / 0.0% |
+| R-GCN, top 15%, clue 0 / 0.75 | 17/120 / 91/120 | 4.64 / 3.89 | 40.7% / 11.0% |
+| R-GCN, top 40%, clue 0 / 0.75 | 17/120 / **120/120** | 4.67 / **5.79** | 40.6% / 0.0% |
+| R-GCN, top 70%, clue 0 / 0.75 | 50/120 / 120/120 | 5.58 / 5.84 | 25.2% / 0.0% |
+| Logistic regression, top 70%, clue 0 / 0.75 | 17/120 / 77/120 | 3.20 / 8.27 | 43.7% / 13.7% |
 
 ![Assume breach: safety and cost against the share of predicted steps included](results/E7e_assume_breach.png)
 
@@ -430,17 +469,16 @@ them costs 6.5× the fixes the true sessions need. The role prior's top 15% is s
 network at 1.7× the oracle's fixes. Without a clue, the learned models rank pairs better on
 average (E7a) yet plan worse: they miss a few steps that lie on the only routes to a crown
 jewel, and one missed step is enough. With a strong clue (0.75), R-GCN is the first learned
-model to match the role prior's safety, at 30% of candidates and slightly fewer fixes (5.78 vs
+model to match the role prior's safety, at 40% of candidates and slightly fewer fixes (5.79 vs
 5.93). Average link-prediction accuracy is still the wrong target for defence planning.
 Full grid: `docs/results/E7_lateral.txt`.
 
-**Reproducibility note (27 Dec 2026).** This run added R-GCN, P@20 and the first-fix column.
-The role prior and logistic regression reproduce the 15 December run exactly. GraphSAGE moved
-slightly (e.g. AUC-PR 0.789 → 0.790 in E7b; at clue 0.75, thresholded, 75/79 → 77/79 networks
-cut off; top 30% after a breach, 112 → 118 of 120) because the sandbox was rebuilt with
-JAX 0.12.2 instead of 0.12.1, which changes floating-point results in training. The thresholded
-and partial-inclusion results of the learned models are sensitive to such changes; the
-conclusions above hold in both runs. `requirements-research.txt` now pins the versions used.
+**Reproducibility note (27 Dec 2026).** E7a and E7b are unaffected by the cut correction described
+under E6; E7c and E7e were rerun with it. How many networks a plan made on an *incomplete* graph
+protects depends on which of several equal minimum cuts it picks, so those rows moved (scan only,
+E7c: 44 → 63 of 79; learned models, E7e: mostly down). The rows planned on complete information,
+the role prior's top 15% and the ordering of the methods did not. The learned models' rows also
+shift by a few networks between JAX versions; `requirements-research.txt` pins the ones used.
 
 Limitations: synthetic networks; the clue is one idealised feature; predicted-step probability
 0.5 × p̂ is our choice; one breach point per network; hygiene priced like a patch.

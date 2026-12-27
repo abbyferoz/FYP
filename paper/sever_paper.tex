@@ -41,7 +41,7 @@
 \maketitle
 
 \begin{abstract}
-\noindent Vulnerability scanners report more weaknesses than teams can fix, and fixes are usually ordered by severity scores that ignore where a weakness sits in the network. We present SEVER, an open pipeline that turns nmap scanner output into a probabilistic attack graph, labels every step as observed, correlated or inferred, and plans remediation with SEVER-Cut. SEVER-Cut defines a bottleneck in three standard ways and computes each exactly: a dominator (one fix on every route), a minimum cut (the cheapest set of fixes that closes every route, found by max-flow on a graph in which every fix is a node) and risk participation. Because each attack step needs only one working option, the minimum cut is exact and polynomial; when the budget is below the cut, a best-of-three heuristic is used and measured against brute force. On 153 generated networks, the exact cut closed every route to every critical asset with 1.28--1.67 fixes on average, against 4.25--5.49 for highest-CVSS-first and 9.49--14.41 for highest-EPSS-first; the heuristic matched the brute-force optimum in 63 of 63 one-fix cases. Planning a 212-host, 33,010-edge network took 70~ms, 5.5 times faster than path enumeration. Downtime-weighted costs cut downtime by 15--18\%.
+\noindent Vulnerability scanners report more weaknesses than teams can fix, and fixes are usually ordered by severity scores that ignore where a weakness sits in the network. We present SEVER, an open pipeline that turns nmap scanner output into a probabilistic attack graph, labels every step as observed, correlated or inferred, and plans remediation with SEVER-Cut. SEVER-Cut defines a bottleneck in three standard ways and computes each exactly: a dominator (one fix on every route), a minimum cut (the cheapest set of fixes that closes every route, found by max-flow on a graph in which every fix is a node) and risk participation. Because each attack step needs only one working option, the minimum cut is exact and polynomial; when the budget is below the cut, a best-of-three heuristic is used and measured against brute force. On 153 generated networks, the exact cut closed every route to every critical asset with 1.28--1.67 fixes on average, against at least 4.25--5.49 for highest-CVSS-first and 9.49--14.41 for highest-EPSS-first; the heuristic matched the brute-force optimum in 63 of 63 one-fix cases. Planning a 212-host, 33,010-edge network took 70~ms, 5.5 times faster than path enumeration. Downtime-weighted costs cut downtime by a further 5--7\%.
 \end{abstract}
 
 \noindent\textbf{Keywords:} attack graph; vulnerability prioritization; minimum cut; network hardening; max-flow; dominator; CVSS; EPSS
@@ -129,7 +129,7 @@ A set of fixes $S$ leaves no crown jewel reachable in $G$ if and only if $\{f^{\
 A patch $(v,c)$ has a single target $v$, and every source $u$ connected to its $f^{\mathrm{in}}$ has an exploit option of $c$ on $(u,v)$; a session fix on host $u$ has the single source $u$, and every target connected to its $f^{\mathrm{out}}$ has that credential option from $u$. Hence every $h_u\to f^{\mathrm{in}}\to f^{\mathrm{out}}\to h_v$ segment of $N$ corresponds to an option on $(u,v)$ in $G$ and conversely, so $s\leadsto j$ routes of live edges in $G$ under $S$ correspond to $h_s\leadsto t$ paths in $N$ avoiding the arcs of $S$. Because an edge is usable when \emph{any} of its options survives (OR-semantics), there are no other constraints. All other arcs have infinite capacity, so a finite cut consists of fix arcs only and its capacity is $w(S)$. A finite cut always exists: every route starts with an exploit from $s$, which is patchable. The max-flow min-cut theorem~\cite{fordfulkerson1956} gives the rest.
 \end{proof}
 
-If steps could require two conditions at once (AND-semantics), the correspondence fails, and the problem becomes NP-hard~\cite{sheyner2002}. We state this as a boundary of the method. We return the minimum cut on the source side of the residual graph (the cut closest to the internet); minimum cuts need not be unique.
+If steps could require two conditions at once (AND-semantics), the correspondence fails, and the problem becomes NP-hard~\cite{sheyner2002}. We state this as a boundary of the method. Minimum cuts need not be unique. Among the cheapest we take one with the fewest fixes, by giving each fix capacity $w(f)\,B+1$ with $B>|\mathcal{F}|$, and among those the cut on the source side of the residual graph (the cut closest to the internet), which is the same for every maximum flow.
 
 \paragraph{Exact compression.} Thousands of hosts can launch the same set of exploits because firewalls act zone by zone. Fixes whose sets of source hosts are equal share one hub node, so $a$ hosts and $b$ fixes cost $a+b$ arcs instead of $ab$. A patch's group key also contains its own target $v$; the only extra route this adds is $h_v\to\text{hub}\to f^{\mathrm{in}}\to f^{\mathrm{out}}\to h_v$, a cycle, so cuts and dominators are unchanged. On a 212-host network at vulnerability rate 0.50 this reduces about 46,000 arcs to 2,721.
 
@@ -152,7 +152,7 @@ SEVER-Cut builds three candidate plans and returns the one with the least $R$: t
 Patching takes systems down. With the \emph{downtime} cost model, a fix costs 1 on a host of criticality 1--3, 2 on 4--6 and 4 on 7--10. The same minimum cut then returns the set of fixes that closes every route for the least downtime. The tiers are an assumption; a deployment would take them from change-management data.
 
 \subsection{Complexity}
-Table~\ref{tab:complexity} compares the stages with the path-enumeration planner it replaces. $F$ is the number of fixes in the cut, at most 3 in every generated network we tested; with integer capacities, Edmonds--Karp needs at most $F$ augmentations.
+Table~\ref{tab:complexity} compares the stages with the path-enumeration planner it replaces. $F$ is the number of fixes in the cut, at most 3 in every generated network we tested; with unit costs, Edmonds--Karp needs at most $F$ augmentations.
 
 \begin{table}[t]
 \centering\small
@@ -180,11 +180,11 @@ Guarantee & none & exact for Q1, Q2; measured gap for Q3 \\
 
 \paragraph{Networks.} The generator builds a segmented enterprise: 3 web servers in a DMZ (criticality 3), 4 application servers (5), 2 file servers (6) and a domain controller (9) in a server zone, 2 database servers (10 and 8) in a data zone, and 30 workstations (2) in a corporate zone. Each service template is vulnerable with probability equal to the \emph{vulnerability rate}, with a CVE drawn from that service's candidates in a catalogue of 70 real CVEs (62 in CISA KEV); the first web server always carries Log4Shell so that every network has an entry point. Helpdesk, database-administrator and domain-administrator sessions provide credential-reuse steps. We use seeds 0--99 at rates 0.35 and 0.50; networks with no route to a crown jewel are excluded, leaving 71 and 82. The crown jewels are the two databases and the domain controller.
 
-\paragraph{Strategies.} \emph{SEVER-Cut} (patch-only, unit costs unless stated); \emph{top-50 greedy}, our previous planner, which chooses patches against the 50 most probable routes per crown jewel; \emph{CVSS-first} and \emph{EPSS-first}, which order every finding in the network by score. All budgets count fixes.
+\paragraph{Strategies.} \emph{SEVER-Cut} (patch-only, unit costs unless stated); \emph{top-50 greedy}, our previous planner, which chooses patches against the 50 most probable routes per crown jewel; \emph{CVSS-first} and \emph{EPSS-first}, which order every finding in the network by score, with equal scores in host-name order. All budgets count fixes.
 
 \paragraph{Metrics.} None is computed on a planner's own route set. (M1) Fixes needed until no crown jewel is reachable in the rebuilt graph. (M2) Best-route risk left, $R(S)/R(\emptyset)$; SEVER-Cut optimises this when budgeted. (M3) Expected loss left: in each of 300 sampled worlds every option succeeds independently with its probability, and the loss is the summed criticality of compromised crown jewels; the same worlds are used for every plan. No planner optimises M3. (M4) Gap to the brute-force optimum of M2, over every $k$-subset of relevant patches; this covered every case in which the cut exceeded the budget. (M5) Planning time.
 
-\paragraph{Environment and data.} Python 3.13, NetworkX 3.7~\cite{networkx}, a 2-core Intel Xeon cloud container; both planners were timed in the same environment. Feed snapshots: NVD fetched 20 October 2026, KEV and EPSS 21 October 2026. All experiments are deterministic; 282 automated tests, including brute-force checks of the minimum cut and of the dominators, pass.
+\paragraph{Environment and data.} Python 3.13, NetworkX 3.7~\cite{networkx}, a 2-core Intel Xeon cloud container; both planners were timed in the same environment. Feed snapshots: NVD fetched 20 October 2026, KEV and EPSS 21 October 2026. All experiments are deterministic; 359 automated tests, including brute-force checks of the minimum cut and of the dominators, pass.
 
 % =====================================================================================
 \section{Results}
@@ -224,7 +224,7 @@ Figure~\ref{fig:example} shows a six-server company. All four routes to the two 
 \end{figure}
 
 \subsection{Closing every route}
-Table~\ref{tab:cutoff} reports M1. SEVER-Cut's numbers are minimal by construction; the question is how far the others are from them. The previous greedy planner is close on average, but needed up to 6 fixes, while the exact cut never needed more than 3. Score-only orderings need three to nine times as many fixes, because they spend patches on hosts that no route uses. Across 300 generated networks at rates 0.20, 0.35 and 0.50, the exact cut never needed more than 3 fixes.
+Table~\ref{tab:cutoff} reports M1. SEVER-Cut's numbers are minimal by construction; the question is how far the others are from them. The previous greedy planner is close on average, but needed up to 6 fixes, while the exact cut never needed more than 3. Score-only orderings need three to nine times as many fixes, because they spend patches on hosts that no route uses. Many findings share a score, so their order also depends on how ties are broken. Host-name order happens to favour the score-only baselines: with ties broken at random (10 orders per network), CVSS-first needs 8.2--9.2 fixes on average at rate 0.35 and 13.4--15.3 at rate 0.50, while SEVER-Cut's plans do not change in any network. Across 300 generated networks at rates 0.20, 0.35 and 0.50, the exact cut never needed more than 3 fixes.
 
 \begin{table}[t]
 \centering\small
@@ -243,7 +243,7 @@ EPSS-first & 9.49 (16) & 14.41 (24) \\
 \end{table}
 
 \subsection{Risk under a budget}
-Figure~\ref{fig:budget} shows M2 for budgets 0--5 and Table~\ref{tab:mc} the independent Monte Carlo metric M3. Both tell the same story. With one fix, SEVER-Cut leaves 19.4\% of the risk at rate 0.35 (22.7\% expected loss) against 22.4\% (23.9\%) for the previous planner, 93.6\% for CVSS-first and 99.9\% for EPSS-first. With two fixes the gap widens: 2.2\% against 6.4\% at rate 0.35, and 8.1\% against 17.5\% at rate 0.50. After five fixes, CVSS-first still leaves 20.7--44.8\% and EPSS-first 67.8--89.0\%.
+Figure~\ref{fig:budget} shows M2 for budgets 0--5 and Table~\ref{tab:mc} the independent Monte Carlo metric M3. Both tell the same story. With one fix, SEVER-Cut leaves 19.4\% of the risk at rate 0.35 (22.7\% expected loss) against 22.4\% (23.9\%) for the previous planner, 93.6\% for CVSS-first and 99.9\% for EPSS-first. With two fixes the gap widens: 2.1\% against 6.4\% at rate 0.35, and 7.8\% against 17.5\% at rate 0.50. After five fixes, CVSS-first still leaves 20.7--44.8\% and EPSS-first 67.8--89.0\%.
 
 \begin{figure}[t]
 \centering
@@ -262,7 +262,7 @@ Figure~\ref{fig:budget} shows M2 for budgets 0--5 and Table~\ref{tab:mc} the ind
 \cmidrule(lr){2-5}\cmidrule(l){6-9}
 Fixes & 1 & 2 & 3 & 5 & 1 & 2 & 3 & 5 \\
 \midrule
-SEVER-Cut & \textbf{22.7} & \textbf{2.5} & \textbf{0.0} & \textbf{0.0} & \textbf{49.0} & \textbf{10.1} & \textbf{0.0} & \textbf{0.0} \\
+SEVER-Cut & \textbf{22.7} & \textbf{2.1} & \textbf{0.0} & \textbf{0.0} & \textbf{49.0} & \textbf{9.7} & \textbf{0.0} & \textbf{0.0} \\
 Top-50 greedy & 23.9 & 7.4 & 1.3 & 0.0 & 52.6 & 18.5 & 5.9 & 1.9 \\
 CVSS-first & 94.7 & 85.1 & 61.1 & 22.1 & 99.2 & 89.9 & 79.5 & 45.9 \\
 EPSS-first & 100.0 & 96.4 & 87.2 & 69.5 & 100.0 & 99.7 & 98.4 & 89.6 \\
@@ -271,7 +271,7 @@ EPSS-first & 100.0 & 96.4 & 87.2 & 69.5 & 100.0 & 99.7 & 98.4 & 89.6 \\
 \end{table}
 
 \subsection{Distance from the optimum}
-Table~\ref{tab:gap} reports M4 for every case in which the budget was below the minimum cut, the only cases in which SEVER-Cut uses a heuristic. With one fix, it found the optimum in all 63 cases; the previous planner did so in 13. With two fixes it was optimal in 9 of 12 cases, with a worst gap of 17.97 points, while the previous planner was optimal in none.
+Table~\ref{tab:gap} reports M4 for every case in which the budget was below the minimum cut, the only cases in which SEVER-Cut uses a heuristic. With one fix, it found the optimum in all 63 cases; the previous planner did so in 13. With two fixes it was optimal in 11 of 12 cases, with a worst gap of 1.61 points, while the previous planner was optimal in none.
 
 \begin{table}[t]
 \centering\small
@@ -283,18 +283,18 @@ Setting & Planner & Optimal & Mean gap & Worst gap \\
 \midrule
 Rate 0.35, 1 fix & SEVER-Cut & \textbf{18/18} & \textbf{0.00} & \textbf{0.00} \\
  & Top-50 greedy & 6/18 & 11.99 & 26.70 \\
-Rate 0.35, 2 fixes & SEVER-Cut & \textbf{1/2} & \textbf{3.49} & \textbf{6.97} \\
+Rate 0.35, 2 fixes & SEVER-Cut & \textbf{1/2} & \textbf{0.80} & \textbf{1.61} \\
  & Top-50 greedy & 0/2 & 20.36 & 22.86 \\
 Rate 0.50, 1 fix & SEVER-Cut & \textbf{45/45} & \textbf{0.00} & \textbf{0.00} \\
  & Top-50 greedy & 7/45 & 14.66 & 34.58 \\
-Rate 0.50, 2 fixes & SEVER-Cut & \textbf{8/10} & \textbf{1.82} & \textbf{17.97} \\
+Rate 0.50, 2 fixes & SEVER-Cut & \textbf{10/10} & \textbf{0.00} & \textbf{0.00} \\
  & Top-50 greedy & 0/10 & 32.39 & 42.63 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{Availability}
-With downtime costs, the exact cut changed in 19 of 71 networks (26.8\%) at rate 0.35 and 27 of 82 (32.9\%) at rate 0.50. Total downtime fell from 179 to 152 units ($-15.1\%$) and from 268 to 221 ($-17.5\%$), at the price of 91 to 97 fixes ($+6.6\%$) and 137 to 153 ($+11.7\%$). Under either cost model the cut never patched a crown jewel itself in these networks. The cost model makes the trade-off between fewer fixes and less downtime explicit, rather than deciding it.
+With downtime costs, the exact cut changed in 7 of 71 networks (9.9\%) at rate 0.35 and 14 of 82 (17.1\%) at rate 0.50. Total downtime fell from 160 to 152 units ($-5.0\%$) and from 237 to 221 ($-6.8\%$), at the price of 91 to 97 fixes ($+6.6\%$) and 137 to 153 ($+11.7\%$). Under either cost model the cut never patched a crown jewel itself in these networks. The cost model makes the trade-off between fewer fixes and less downtime explicit, rather than deciding it.
 
 \subsection{Runtime}
 Figure~\ref{fig:runtime} compares planning time on 300 networks of 22--212 hosts (20 per configuration). SEVER-Cut was 5.5--23 times faster than the previous planner; at 212 hosts and 33,010 edges it took 69.8~ms against 380.8~ms. In a smaller run of two networks each, 512 hosts (about 150,000 edges) planned in 0.2--0.3~s and 1,012 hosts (about 570,000 edges) in 0.8--1.5~s, where building the attack graph itself (7--9~s) became the bottleneck.
@@ -318,12 +318,12 @@ On a Kali Linux scan of a Metasploitable~2 virtual machine on an isolated host-o
 
 \paragraph{Threats to validity.}
 \label{sec:threats}
-(1) All multi-network results use our own generator; they show behaviour within its assumptions, not real-world breach reduction. (2) Probabilities are heuristics derived from CVSS exploitability and KEV status, and steps are treated as independent. (3) SEVER-Cut optimises M2 when budgeted, which is why we also report M3. (4) Exactness holds only under OR-semantics and a single foothold per host. (5) The real-scan evaluation covers one host. Only 1 of its 417 CVEs was in the catalogue; extending the catalogue is limited by older CVEs that NVD scores with CVSS v2 only, which the model cannot yet use. (6) Fix costs are unit or a stated three-tier assumption.
+(1) All multi-network results use our own generator; they show behaviour within its assumptions, not real-world breach reduction. (2) Probabilities are heuristics derived from CVSS exploitability and KEV status, and steps are treated as independent. (3) SEVER-Cut optimises M2 when budgeted, which is why we also report M3. (4) Exactness holds only under OR-semantics and a single foothold per host. (5) The real-scan evaluation covers one host. Only 1 of its 417 CVEs was in the catalogue; older CVEs that NVD scores with CVSS v2 only can now be scored, but the catalogue has not yet been extended with them. (6) Fix costs are unit or a stated three-tier assumption.
 
 % =====================================================================================
 \section{Conclusions}
 
-Defining a bottleneck precisely turns remediation planning on scanner-derived attack graphs into problems with known, efficient algorithms. Because each attack step needs only one working option, the cheapest set of fixes that closes every route to the critical assets is a minimum cut in a fix-split network, computed exactly without enumerating paths. In our experiments this closed every route with 1.28--1.67 fixes on average, against 4.25--14.41 for score-only orderings, and planned a 212-host network in 70~ms. Future work: a two-subnet laboratory with reachability measured from two vantage points, CVSS~v2 support to cover older CVEs, a graph neural network to predict credential-reuse steps a scan cannot observe~\cite{severrepo}, and AND-conditions with their attendant hardness.
+Defining a bottleneck precisely turns remediation planning on scanner-derived attack graphs into problems with known, efficient algorithms. Because each attack step needs only one working option, the cheapest set of fixes that closes every route to the critical assets is a minimum cut in a fix-split network, computed exactly without enumerating paths. In our experiments this closed every route with 1.28--1.67 fixes on average, against at least 4.25--14.41 for score-only orderings, and planned a 212-host network in 70~ms. Future work: a two-subnet laboratory with reachability measured from two vantage points, a catalogue extended to older CVEs, a graph neural network to predict credential-reuse steps a scan cannot observe~\cite{severrepo}, and AND-conditions with their attendant hardness.
 
 % =====================================================================================
 \section*{Author Contributions}

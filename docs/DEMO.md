@@ -22,7 +22,7 @@ git pull
 python -m pytest -q
 ```
 
-Expect `146 passed`. Then save the fallback outputs (next section).
+Expect `359 passed` (or 356 passed, 3 skipped without the research packages). Then save the fallback outputs (next section).
 
 **Turn Wi-Fi off and run every command in this script once.** Nothing should need the
 internet. If something does, you have found out a day early instead of in the room.

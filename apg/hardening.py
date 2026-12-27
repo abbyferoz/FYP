@@ -50,7 +50,7 @@ P the number of distinct fixes, F the minimum-cut value (number of fixes needed,
     flow network build                        O(E * o)        -> V' = V + 2P + G, E' = O(sum_g |U_g| + P*T)
                                               (G hubs = distinct attacker-host sets; exact compression)
     single points of failure (dominators)     O(V' * E') worst, near-linear in practice
-    minimum cut (Edmonds-Karp)                O(F * E')       (integer capacities: <= F augmentations)
+    minimum cut (Edmonds-Karp)                O(F * E')       (unit costs: <= F augmentations)
     risk of a plan                            one Dijkstra, O(E + V log V)
     budgeted greedy                           O(k * |J| * L) Dijkstras  (L = path length)
 
@@ -144,7 +144,7 @@ def build_cut_network(
     cost: Callable[[Control], int] = default_cost,
     done: frozenset = frozenset(),
 ) -> nx.DiGraph:
-    """Flow network in which every fix is a node of capacity cost(fix).
+    """Flow network in which every fix is a node whose capacity encodes (cost(fix), 1).
 
     cred_cost=None means credential reuse cannot be blocked (patch-only planning, the same
     action space as the CVSS and EPSS baselines). An integer makes "remove this admin
@@ -189,7 +189,11 @@ def build_cut_network(
         hub = ("hub", i)
         N.add_edges_from((("h", u), hub) for u in sorted(us))
         N.add_edges_from((hub, ("in",) + c) for c in cs)
-    N.add_edges_from((("in",) + c, ("out",) + c, {"capacity": cap, "control": c})
+    # Capacity = cost x big + 1, with big larger than the number of fixes: the minimum cut is
+    # then the cheapest set, and among equally cheap sets the one with the fewest fixes. With
+    # unit costs every capacity is the same number, so this only scales the network.
+    big = len(fix_caps) + 1
+    N.add_edges_from((("in",) + c, ("out",) + c, {"capacity": cap * big + 1, "cost": cap, "control": c})
                      for c, cap in fix_caps.items())
     N.add_edges_from((("out",) + c, ("h", v)) for c in fix_caps for v in targets[c])
     N.add_edges_from((("h", j), SINK) for j in jewels if ("h", j) in N)
@@ -235,14 +239,27 @@ def single_points(A: nx.DiGraph, jewels: Iterable[str], network: nx.DiGraph | No
 
 def min_cut(A: nx.DiGraph, jewels: Iterable[str], network: nx.DiGraph | None = None,
             **kw) -> tuple[float, list[Control]]:
-    """Definition 2: the cheapest set of fixes that cuts every route to every jewel."""
+    """Definition 2: the cheapest set of fixes that cuts every route to every jewel.
+
+    Several sets can be equally cheap. We take one with the fewest fixes (see the capacities in
+    build_cut_network) and, among those, the one closest to the internet: the fixes on the border of what the source still reaches in the residual graph of a maximum flow.
+    That border is the same for every maximum flow, so the answer is unique and does not
+    depend on graph order. (networkx.minimum_cut searches back from the sink instead and
+    returns the cut closest to the crown jewels; SEVER used it until 27 Dec 2026.)
+    """
     N = network if network is not None else build_cut_network(A, jewels, **kw)
     if not nx.has_path(N, SOURCE, SINK):
         return 0.0, []
-    value, (reach, _) = nx.minimum_cut(N, SOURCE, SINK, flow_func=edmonds_karp)
-    cut = sorted(d["control"] for u, v, d in N.edges(data=True)
-                 if "control" in d and u in reach and v not in reach)
-    return value, cut
+    R = edmonds_karp(N, SOURCE, SINK)
+    reach, stack = {SOURCE}, [SOURCE]
+    while stack:
+        for v, d in R[stack.pop()].items():
+            if v not in reach and d["flow"] < d["capacity"]:
+                reach.add(v)
+                stack.append(v)
+    chosen = [d for u, v, d in N.edges(data=True)
+              if "control" in d and u in reach and v not in reach]
+    return sum(d["cost"] for d in chosen), sorted(d["control"] for d in chosen)
 
 
 # --------------------------------------------------------------------------------------

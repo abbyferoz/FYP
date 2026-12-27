@@ -12,7 +12,7 @@ E6a  Fixes needed until no crown jewel is reachable (rebuilt graph)
 E6b  After a budget of b fixes (means over networks)
      strategy       |  b | jewels reachable | best-route risk left | expected loss left (MC)
      SEVER-Cut      |  1 |             0.76 |               19.4% |                   22.7%
-     SEVER-Cut      |  2 |             0.08 |                2.2% |                    2.5%
+     SEVER-Cut      |  2 |             0.08 |                2.1% |                    2.1%
      SEVER-Cut      |  3 |             0.00 |                0.0% |                    0.0%
      SEVER-Cut      |  5 |             0.00 |                0.0% |                    0.0%
      top-50 greedy  |  1 |             0.76 |               22.4% |                   23.9%
@@ -36,6 +36,6 @@ E6c  Gap to the brute-force optimum of best-route risk (only cases where the exa
      cut does NOT fit the budget, so a heuristic is actually needed)
      b=1 SEVER-Cut     : optimal in 18/18, mean gap 0.00 pts, worst 0.00 pts
      b=1 top-50 greedy : optimal in 6/18, mean gap 11.99 pts, worst 26.70 pts
-     b=2 SEVER-Cut     : optimal in 1/2, mean gap 3.49 pts, worst 6.97 pts
+     b=2 SEVER-Cut     : optimal in 1/2, mean gap 0.80 pts, worst 1.61 pts
      b=2 top-50 greedy : optimal in 0/2, mean gap 20.36 pts, worst 22.86 pts
      b=3: no such cases

@@ -81,6 +81,9 @@ def build() -> dict:
 
     def flow(cost):
         N = build_cut_network(A, jewels, cost=cost)
+        for *_, d in N.edges(data=True):      # show the flow in cost units, without the
+            if "control" in d:                # "fewest fixes" tie term build_cut_network adds
+                d["capacity"] = d["cost"]
         value, fd = nx.maximum_flow(N, SOURCE, SINK, flow_func=edmonds_karp)
         used = sorted(fix_id(d["control"]) for u, v, d in N.edges(data=True)
                       if "control" in d and fd[u][v] > 0)

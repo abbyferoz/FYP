@@ -2,7 +2,31 @@
 
 ---
 
-## Proposal work plan, continued — 2026-12-27 (local, not pushed)
+## Cut correction, host classes, first push — 2026-12-27
+
+First push of everything since 27 October, on branch `sever-next`. `START_HERE_RAYYAN.md` says
+what to do with it.
+
+**Correction**
+- `apg/hardening.py: min_cut` now returns the minimum cut closest to the internet, as our documents
+  always said. It used `networkx.minimum_cut`, which returns the one closest to the crown jewels.
+  Among equally cheap cuts it now also prefers fewer fixes.
+- Unchanged: the number of fixes in every network. Slightly better: two-fix budgets.
+- **Do not quote the old figures** for these two: downtime saving is 5–7% (was 15–18%), and planning
+  on the scan alone leaves 20% of networks open (was 44%). E6, E6e, E6t and E7 were rerun; details in
+  EXPERIMENTS.md § E6. Entries below keep the numbers as first reported.
+- `scripts/tiebreak_check.py` gave slightly different baseline ranges on each run, because it
+  iterated over a set. Fixed, and rate 0.50 added.
+
+**Phase 4: host classes**
+- `apg/aggregate.py`, `scripts/aggregate_scale.py` (E5c): the exact cut without building the full
+  graph. 1,012 hosts in 6 ms instead of 5.7 s, 50,012 hosts in about 1 s, same fixes. Checked fix by
+  fix on 250 random networks as well as the generator's.
+- Paper draft corrected to match, including the tie-break effect on the CVSS-first baseline.
+
+---
+
+## Proposal work plan, continued — 2026-12-27
 
 **O11: coverage and the route-count baseline**
 - `apg/remediation.py`: route-count baseline (`route_count_order`, `route_count_plan`): rank
@@ -21,7 +45,7 @@
   (CVSS-first 4.25 fixes by default, 8.1–9.4 at random).
 - `derive_attack_graph` builds each attack option once and adds edges in bulk: 8.1 s → 3.6 s
   at 1,012 hosts, identical graphs (`tests/test_attackgraph_build.py` keeps the old code as
-  the reference). Zone aggregation is the next step and is not done.
+  the reference). Zone aggregation followed the same day (above).
 
 **O12**
 - R-GCN (`apg/gnn.py: RGCNLink`), reachability typed by service class
@@ -37,7 +61,7 @@
 
 ---
 
-## O12: credential steps a scan cannot see — 2026-12-15 (local, not pushed)
+## O12: credential steps a scan cannot see — 2026-12-15
 
 - `apg/generator.py`: optional `admin_signal` / `admin_noise` add a scan-visible clue
   (WinRM 5985) to hosts holding admin sessions. Off by default; default networks are
@@ -57,7 +81,7 @@
 
 ---
 
-## Journal manuscript draft — 2026-12-15 (local, not pushed)
+## Journal manuscript draft — 2026-12-15
 
 - `paper/sever_paper.tex`: draft research article for *Future Internet* (MDPI) on SEVER-Cut.
   Every number comes from `docs/EXPERIMENTS.md`, `docs/ALGORITHM.md` and `docs/results/`.
@@ -68,7 +92,7 @@
 
 ---
 
-## Jury follow-up: availability costs and Bottlenecks tab — 2026-12-02 (local, not pushed)
+## Jury follow-up: availability costs and Bottlenecks tab — 2026-12-02
 
 - `availability_cost` in `apg/hardening.py`: a fix's cost is the downtime it causes, by
   the criticality of its host (tiers 1 / 2 / 4). The exact cut then minimises downtime.
@@ -87,7 +111,7 @@
 
 ---
 
-## Lab kit for O10 and scan-driven catalogue (O11) — 2026-12-02 (`lab/o10-multi-machine`, local, not pushed)
+## Lab kit for O10 and scan-driven catalogue (O11) — 2026-12-02
 
 Proposal Phase 1: the multi-machine lab. Everything needed to run it, plus a rehearsal.
 
@@ -104,7 +128,7 @@ Proposal Phase 1: the multi-machine lab. Everything needed to run it, plus a reh
   marked as such) and `tests/test_lab_rehearsal.py`; `tests/test_fetch_from_scan.py`
   (no network). 259 tests with SEVER-Cut.
 - `evidence/lab2/README.md`: run record and evidence checklist to fill in on the day.
-## SEVER-Cut planner — 2026-11-17 (`algo/sever-cut`, local, not pushed)
+## SEVER-Cut planner — 2026-11-17
 
 Response to the defence jury's questions on how bottlenecks are defined and found.
 

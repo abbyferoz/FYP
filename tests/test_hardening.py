@@ -187,8 +187,12 @@ def test_fix_nodes_carry_their_cost():
     net = generate_network(7)
     A = derive_attack_graph(net)
     N = build_cut_network(A, net.crown_jewels(), cost=lambda c: 3)
-    caps = {d["capacity"] for *_, d in N.edges(data=True) if "control" in d}
-    assert caps == {3}
+    fixes = [d for *_, d in N.edges(data=True) if "control" in d]
+    assert {d["cost"] for d in fixes} == {3}
+    # Capacity orders sets by (total cost, number of fixes): one extra unit of cost always
+    # outweighs the count term, even summed over every fix.
+    big = len(fixes) + 1
+    assert {d["capacity"] for d in fixes} == {3 * big + 1}
 
 
 def _reference_network(A, jewels, cred_cost):
@@ -204,8 +208,8 @@ def _reference_network(A, jewels, cred_cost):
                 if o.kind == "cred" and cred_cost is None:
                     N.add_edge(("h", u), ("h", v))
                     continue
-                N.add_edge(("in",) + c, ("out",) + c,
-                           capacity=cred_cost if o.kind == "cred" else 1, control=c)
+                cap = cred_cost if o.kind == "cred" else 1
+                N.add_edge(("in",) + c, ("out",) + c, capacity=cap, cost=cap, control=c)
                 N.add_edge(("h", u), ("in",) + c)
                 N.add_edge(("out",) + c, ("h", v))
     for j in jewels:
@@ -222,9 +226,9 @@ def test_compressed_network_matches_reference(seed, vr, cred_cost):
     A = derive_attack_graph(net)
     J = net.crown_jewels()
     ref = _reference_network(A, J, cred_cost)
-    v_ref, _ = min_cut(A, J, network=ref)
+    v_ref, cut_ref = min_cut(A, J, network=ref)
     v, cut = min_cut(A, J, cred_cost=cred_cost)
-    assert v == v_ref
+    assert (v, cut) == (v_ref, cut_ref)
     assert set(single_points(A, J, network=ref).single_fix_all) == \
         set(single_points(A, J, cred_cost=cred_cost).single_fix_all)
     assert jewels_reachable(net, cut) == []
@@ -274,3 +278,42 @@ def test_weighted_plan_never_causes_more_downtime_than_the_unit_plan():
         weighted = plan_hardening(A, net.crown_jewels(), cost=cost, with_bottlenecks=False)
         assert sum(map(cost, weighted.min_cut)) <= sum(map(cost, unit.min_cut))
         assert len(weighted.min_cut) >= len(unit.min_cut)
+
+
+def test_equal_cuts_return_the_one_closest_to_the_internet():
+    """Three web servers each lead to three app servers: patching either layer costs 3."""
+    cut = min_cut(*_layered())[1]
+    assert {c[0] for c in cut} == {"web-01", "web-02", "web-03"}
+
+
+def _layered():
+    from apg.attackgraph import Option
+    A = nx.DiGraph()
+    A.add_node(INTERNET, criticality=0)
+    webs, apps = [f"web-0{i}" for i in (1, 2, 3)], [f"app-0{i}" for i in (1, 2, 3)]
+    for h in webs + apps + ["db-01"]:
+        A.add_node(h, criticality=10 if h == "db-01" else 3)
+
+    def link(u, v, ref):
+        A.add_edge(u, v, p=0.9, cost=0.1, options=[Option("exploit", ref, 0.9, "", v)])
+    for w in webs:
+        link(INTERNET, w, "CVE-W")
+        for a in apps:
+            link(w, a, "CVE-A")
+    for i, a in enumerate(apps):
+        for k in range(4):                       # four holes on the database: never the cheap layer
+            A.add_edge(a, "db-01", p=0.9, cost=0.1, options=[
+                Option("exploit", f"CVE-D{k}", 0.9, "", "db-01") for k in range(4)])
+    return A, ["db-01"]
+
+
+def test_equally_cheap_cuts_prefer_fewer_fixes():
+    """Two web patches costing 1 each, or one app patch costing 2: same cost, take the one patch."""
+    from apg.attackgraph import Option
+    A = nx.DiGraph()
+    for h, c in ((INTERNET, 0), ("web-01", 3), ("web-02", 3), ("app-01", 5), ("db-01", 10)):
+        A.add_node(h, criticality=c)
+    for u, v, ref in ((INTERNET, "web-01", "W"), (INTERNET, "web-02", "W"), ("web-01", "app-01", "A"),
+                      ("web-02", "app-01", "A"), ("app-01", "db-01", "D")):
+        A.add_edge(u, v, p=0.9, cost=0.1, options=[Option("exploit", ref, 0.9, "", v)])
+    assert min_cut(A, ["db-01"], cost=availability_cost(A)) == (2, [("app-01", "A")])

@@ -93,8 +93,13 @@ capacity is their total cost. By the max-flow min-cut theorem, the maximum flow 
 cheapest such set. A finite cut always exists in patch-only mode: every route starts with an
 exploit from the internet, and those are patchable.
 
-Which minimum cut we return: the one read off the residual graph from the source side,
-i.e. the minimum cut closest to the internet.
+Which minimum cut we return, when several cost the same: one with the fewest fixes, and among
+those the one closest to the internet. The first rule is built into the capacities
+(`cost × big + 1`, with `big` larger than the number of fixes). The second is read off the residual
+graph: the fixes on the border of what the source still reaches. That border is the same for every
+maximum flow, so the answer is unique and does not depend on the order of the graph.
+(Until 27 Dec 2026 the code returned the cut closest to the crown jewels; EXPERIMENTS.md § E6
+says which results that changed.)
 
 ### The known hard case, and why it does not apply
 
@@ -148,7 +153,7 @@ per jewel (old method, 50) · `|J|`: jewels · `L`: route length · `k`: budget
 | Relevance pruning | — | O(V + E): forward and backward reachability |
 | Route discovery | Yen: O(\|J\| · K · V · (E + V log V)) | none: no route enumeration |
 | Bottleneck (def. 1) | — | dominators, O(V′·E′) worst case, near-linear in practice |
-| Exact cut (def. 2) | — | Edmonds–Karp, O(F · E′): at most F augmenting paths with integer capacities |
+| Exact cut (def. 2) | — | Edmonds–Karp, O(F · E′) with unit costs: at most F augmenting paths. Weighted costs: O(V′ · E′²) worst case |
 | Risk of a plan | O(\|J\| · K · L) over stored routes | one Dijkstra, O(E + V log V) |
 | Budgeted plan | O(k · P · \|J\| · K · L) | O(k · \|J\| · L) Dijkstras |
 | Guarantee | none | exact for Q1 and Q2; measured gap for Q3 |
@@ -156,6 +161,14 @@ per jewel (old method, 50) · `|J|`: jewels · `L`: route length · `k`: budget
 `V′`, `E′` = flow-network size after compression (V′ = V + 2P + hubs).
 
 ---
+
+### Large networks: host classes
+
+`apg/aggregate.py` computes the same cut without building the full graph. Hosts an attacker cannot
+tell apart (same zone, role, criticality, services, CVEs and useful logins) form a class. Swapping
+two of them leaves the flow network unchanged, and the returned cut is unique, so it contains a fix
+for all members of a class or for none. Classes can therefore be merged with their costs added. At
+1,012 hosts this takes 6 ms instead of 5.7 s, with the same fixes (EXPERIMENTS.md § E5c).
 
 ## 7. Results
 
@@ -186,7 +199,7 @@ independently with its probability, and loss = criticality of the jewels comprom
 | Strategy | b | Jewels reachable (of 3) | Best-route risk left | Expected loss left (MC) |
 |---|---:|---:|---:|---:|
 | **SEVER-Cut** | 1 | 0.76 | **19.4%** | **22.7%** |
-| | 2 | **0.08** | **2.2%** | **2.5%** |
+| | 2 | **0.08** | **2.1%** | **2.1%** |
 | | 3 | **0.00** | **0.0%** | **0.0%** |
 | Top-50 greedy (old) | 1 | 0.76 | 22.4% | 23.9% |
 | | 2 | 0.25 | 6.4% | 7.4% |
@@ -194,8 +207,8 @@ independently with its probability, and loss = criticality of the jewels comprom
 | CVSS-first | 1 / 3 / 5 | 2.92 / 1.94 / 0.68 | 93.6 / 57.5 / 20.7% | 94.7 / 61.1 / 22.1% |
 | EPSS-first | 1 / 3 / 5 | 3.00 / 2.66 / 2.20 | 99.9 / 85.3 / 67.8% | 100.0 / 87.2 / 69.5% |
 
-Dense setting (82 networks), after 1 / 2 / 3 fixes: SEVER-Cut leaves 44.0% / 8.1% / 0.0%
-best-route risk (Monte Carlo 49.0% / 10.1% / 0.0%). The old planner leaves 52.0% / 17.5% / 5.0%
+Dense setting (82 networks), after 1 / 2 / 3 fixes: SEVER-Cut leaves 44.0% / 7.8% / 0.0%
+best-route risk (Monte Carlo 49.0% / 9.7% / 0.0%). The old planner leaves 52.0% / 17.5% / 5.0%
 (Monte Carlo 52.6% / 18.5% / 5.9%), and still 1.7% after 5 fixes. Full output:
 `docs/results/`.
 
@@ -210,9 +223,9 @@ in the default setting, 55 in the dense one.
 | Setting | Budget | SEVER-Cut optimal | SEVER-Cut mean (worst) gap | Old planner optimal | Old mean (worst) gap |
 |---|---:|---:|---:|---:|---:|
 | default | 1 | 18/18 | 0.00 (0.00) pts | 6/18 | 11.99 (26.70) pts |
-| default | 2 | 1/2 | 3.49 (6.97) pts | 0/2 | 20.36 (22.86) pts |
+| default | 2 | 1/2 | 0.80 (1.61) pts | 0/2 | 20.36 (22.86) pts |
 | dense | 1 | 45/45 | 0.00 (0.00) pts | 7/45 | 14.66 (34.58) pts |
-| dense | 2 | 8/10 | 1.82 (17.97) pts | 0/10 | 32.39 (42.63) pts |
+| dense | 2 | 10/10 | 0.00 (0.00) pts | 0/10 | 32.39 (42.63) pts |
 
 Gap = percentage points of the unpatched risk. This is the metric SEVER-Cut's budgeted mode
 optimises, so read it as "how close the heuristic gets to its own optimum". The Monte Carlo
@@ -251,14 +264,16 @@ python -m scripts.hardening_experiment --costs --seeds 100
 
 | Vuln rate | Networks | Plan changed | Fixes, unit → weighted | Downtime, unit → weighted |
 |---:|---:|---:|---:|---:|
-| 0.35 | 71 | 19 (26.8%) | 91 → 97 (+6.6%) | 179 → 152 (−15.1%) |
-| 0.50 | 82 | 27 (32.9%) | 137 → 153 (+11.7%) | 268 → 221 (−17.5%) |
+| 0.35 | 71 | 7 (9.9%) | 91 → 97 (+6.6%) | 160 → 152 (−5.0%) |
+| 0.50 | 82 | 14 (17.1%) | 137 → 153 (+11.7%) | 237 → 221 (−6.8%) |
 
-Weighting buys 15–18% less downtime for 7–12% more patches. Neither plan ever patches a
-crown jewel in these networks: the source-side cut already sits upstream of them.
+Weighting buys 5–7% less downtime for 7–12% more patches. The gain is small because the
+unit-cost cut closest to the internet already falls on low-criticality perimeter hosts. (An earlier
+version reported 15–18%. It compared against the equally small cut closest to the crown jewels,
+which costs more downtime.) Neither plan ever patches a crown jewel in these networks.
 The dashboard's Bottlenecks tab switches between the two.
 
-### 7.x Two further checks (27 Dec 2026)
+### Two further checks (27 Dec 2026)
 
 **Route-count baseline (O11).** Ranking findings by how many retained routes each one breaks
 needs 1.41 / 2.01 fixes on average to cut every jewel off (rates 0.35 / 0.50), against
@@ -268,14 +283,14 @@ ordering comes from using the graph at all; the exact cut adds a smaller, consis
 **Tie order.** Re-planning every network with its graph built in 10 random orders and random
 tie-breaks leaves every SEVER-Cut result unchanged (0 of 71 networks change, on all three
 metrics). The baselines move, and the default host-name order flatters them: CVSS-first needs
-8.1–9.4 fixes with random tie order against 4.25 by default. Details: EXPERIMENTS.md § E6t.
+8.2–9.2 fixes with random tie order against 4.25 by default. Details: EXPERIMENTS.md § E6t.
 
 ## 8. What this does not claim
 
 - **Exactness holds inside the model**: OR-semantics, a single foothold per host, unit
   (or given) fix costs. AND-conditions or partial footholds would break it (Section 4).
-- The minimum cut is **not unique**. We return the cut closest to the internet. A different
-  tie-break (for example, closest to the jewels for defence in depth) is a policy choice.
+- The minimum cut is **not unique**. We return the fewest fixes, then the cut closest to the
+  internet. A different tie-break (for example, closest to the jewels) is a policy choice.
 - Best-route risk treats steps as independent and ignores how many alternative routes there
   are. That is why the Monte Carlo metric is reported alongside it.
 - Results are on **generated networks**. The real scan is still one host; these numbers say

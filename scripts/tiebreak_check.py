@@ -104,7 +104,7 @@ def main() -> None:
         for r in range(a.draws):
             rng = random.Random(f"tie:{seed}:{r}")
             B = shuffled(A, rng)
-            rank = {p: rng.random() for p in set(all_patchable(net))}
+            rank = {p: rng.random() for p in sorted(set(all_patchable(net)))}
             _, o = orders(net, B, J, tiebreak=lambda p: rank.get(p, 2.0))
             d = measure(oracle, base, B, J, o)
             for s in STRATS:

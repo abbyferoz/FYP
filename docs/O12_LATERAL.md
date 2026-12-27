@@ -92,21 +92,22 @@ See `docs/EXPERIMENTS.md` § E7 for the tables. In short:
   falls to 0.055): GraphSAGE AUC-PR 0.612 / ROC-AUC 0.909, R-GCN 0.623 / 0.895 (logistic
   0.588 / 0.892, prior 0.336 / 0.699).
 * **Downstream, attacker on the internet (E7c):** planning on the scan alone leaves crown
-  jewels reachable on the true graph in 35 of 79 networks (44%), with 33.6% of the risk left,
-  and picks a different first fix from the oracle in 35 of 79. Planning as if every candidate
-  step were real cuts all 79 with the oracle's mean of 1.30 fixes and the same first fix in 74
+  jewels reachable on the true graph in 16 of 79 networks (20%), with 17.8% of the risk left,
+  and picks a different first fix from the oracle in 17 of 79. Planning as if every candidate
+  step were real cuts all 79 with the oracle's mean of 1.30 fixes and the same first fix in 77
   of 79; the best single fix leaves 20.2% against the oracle's 20.0%. Here prediction has
   almost nothing to add: the cheapest cut sits at the perimeter.
 * **Downstream, assume breach (E7e), the main finding:** with a phished workstation and
   credential hygiene allowed as a fix, the scan alone cuts 1 of 120 networks; assuming every
   candidate cuts all 120 but needs 22.1 fixes against the oracle's 3.4. Adding the role
   prior's top 15% of candidates cuts all 120 with 5.9 fixes. Without a clue, GraphSAGE never
-  passes 56/120 and R-GCN 95/120 below 100% of candidates. With a strong clue (0.75), R-GCN
-  is the first learned model to match the prior: 120/120 at 30% of candidates with 5.78 fixes.
+  passes 17/120 and R-GCN 50/120 below 100% of candidates. With a strong clue (0.75), R-GCN
+  is the first learned model to match the prior: 120/120 at 40% of candidates with 5.79 fixes.
+  (Figures after the cut correction of 27 Dec 2026, EXPERIMENTS.md § E6.)
 
 ## 5. What this means for SEVER
 
-1. Ignoring credential steps is the dangerous default: 44% of "fixed" networks are not, and
+1. Ignoring credential steps is the dangerous default: 20% of "fixed" networks are not, and
    after a breach almost none are.
 2. Attacker from the internet: assume every admin-port path may be a credential step. It costs
    no extra fixes in these networks.

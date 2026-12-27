@@ -31,7 +31,7 @@ vuln_rate,seed,budget,strategy,risk_pct,jewels_reachable,jewels
 0.35,1,1,top-50 greedy,87.4748,3,3
 0.35,1,1,CVSS-first,100.0,3,3
 0.35,1,1,EPSS-first,100.0,3,3
-0.35,1,2,SEVER-Cut,76.5892,3,3
+0.35,1,2,SEVER-Cut,71.2251,3,3
 0.35,1,2,top-50 greedy,87.4748,3,3
 0.35,1,2,CVSS-first,87.4748,3,3
 0.35,1,2,EPSS-first,100.0,3,3
@@ -1831,7 +1831,7 @@ vuln_rate,seed,budget,strategy,risk_pct,jewels_reachable,jewels
 0.5,5,1,top-50 greedy,100.0,3,3
 0.5,5,1,CVSS-first,100.0,3,3
 0.5,5,1,EPSS-first,100.0,3,3
-0.5,5,2,SEVER-Cut,89.1915,3,3
+0.5,5,2,SEVER-Cut,71.2251,3,3
 0.5,5,2,top-50 greedy,96.2992,3,3
 0.5,5,2,CVSS-first,100.0,3,3
 0.5,5,2,EPSS-first,100.0,3,3
@@ -1927,7 +1927,7 @@ vuln_rate,seed,budget,strategy,risk_pct,jewels_reachable,jewels
 0.5,9,1,top-50 greedy,100.0,3,3
 0.5,9,1,CVSS-first,100.0,3,3
 0.5,9,1,EPSS-first,100.0,3,3
-0.5,9,2,SEVER-Cut,71.4575,3,3
+0.5,9,2,SEVER-Cut,71.2251,3,3
 0.5,9,2,top-50 greedy,100.0,3,3
 0.5,9,2,CVSS-first,100.0,3,3
 0.5,9,2,EPSS-first,100.0,3,3
