@@ -1,0 +1,4 @@
+692 distinct CVEs reported by 2 scan file(s)
+  scored with CVSS v3 :  456 ( 65.9%)
+  scored with CVSS v2 :  236 ( 34.1%)
+  not in catalogue    :    0 (  0.0%)

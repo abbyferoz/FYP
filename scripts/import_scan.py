@@ -24,9 +24,12 @@ from __future__ import annotations
 import argparse
 import sys
 
+import networkx as nx
+
 from apg.attackgraph import INTERNET, derive_attack_graph
 from apg.catalog import FEED_META, VULNS
 from apg.chokepoints import path_participation
+from apg.hardening import by_service, describe, is_patch, min_cut
 from apg.nmap_import import merge_scans, network_from_scan, parse_nmap_xml
 from apg.paths import paths_to_all
 from apg.remediation import (
@@ -449,6 +452,45 @@ def main() -> None:
             f"/ broke "
             f"{e[i].paths_broken:3d}"
         )
+
+    print_cut(net, A, jewels)
+
+
+def print_cut(net, A, jewels) -> None:
+    """SEVER-Cut: the smallest set of fixes that closes every path, and the check that it does."""
+    cred = 1 if a_has_credentials(A) else None
+    _, cut = min_cut(A, jewels, cred_cost=cred)
+    print("\n== SEVER-Cut: what closes every path to the crown jewels")
+    if not cut:
+        print("  No set of patches does it: some step cannot be patched away.")
+        return
+    patches = [c for c in cut if is_patch(c)]
+    services = by_service(net, patches)
+    hosts = sorted({c[0] for c in patches})
+    print(f"  minimum cut: {len(cut)} fix(es), of which {len(patches)} CVE patches on "
+          f"{', '.join(hosts) or 'no host'}")
+    if services:
+        print(f"  as service upgrades: {len(services)}")
+        for h, port, product, n in services:
+            print(f"    {h}:{port:<5} {product:<40} {n:4d} CVE fix(es)")
+    for c in cut:
+        if not is_patch(c):
+            print(f"    {describe(c)}")
+    left = derive_attack_graph(net, frozenset(cut))
+    still = [j for j in jewels if j in left and INTERNET in left
+             and nx.has_path(left, INTERNET, j)]
+    print(f"  check, graph rebuilt with these fixes: {len(still)} of {len(jewels)} "
+          f"crown jewel(s) still reachable")
+    blind = [(h, s.port, s.product or s.name) for h in hosts for s in net.hosts[h].services
+             if not s.cve_ids]
+    if blind:
+        print(f"  ! {len(blind)} open service(s) on these hosts have no CVE in the scan and are NOT "
+              "covered (weak passwords, backdoors, unknown versions):")
+        print("    " + ", ".join(f"{port} {name}" for _, port, name in blind))
+
+
+def a_has_credentials(A) -> bool:
+    return any(o.kind == "cred" for _, _, d in A.edges(data=True) for o in d["options"])
 
 
 if __name__ == "__main__":

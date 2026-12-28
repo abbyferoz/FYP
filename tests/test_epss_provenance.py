@@ -23,6 +23,8 @@ from scripts.reachability_check import rediscovered
 ROOT = Path(__file__).parent.parent
 LAB = ROOT / "tests" / "fixtures" / "lab_scan.xml"
 REAL_SCAN = ROOT / "evidence" / "real_scan" / "metasploitable-vulners.xml"
+OCTOBER = {ln for ln in (ROOT / "tests/fixtures/october_catalog.txt").read_text().splitlines()
+           if ln.startswith("CVE-")}
 ZONES = {"192.168.56.0/24": "dmz", "192.168.57.0/24": "servers", "192.168.58.0/24": "data"}
 
 NVD = {
@@ -75,8 +77,9 @@ def test_missing_epss_cache_raises_a_feed_error(tmp_path):
 
 
 def test_every_catalog_cve_has_a_cached_epss_score():
-    """The experiments assume full EPSS coverage of the 70-CVE catalog."""
-    missing = sorted(c for c, v in VULNS.items() if v.epss is None)
+    """The experiments assume full EPSS coverage of the 70-CVE catalog. CVEs a later scan
+    adds may have no EPSS score yet (very new ones); the planner ranks those last."""
+    missing = sorted(c for c in OCTOBER if VULNS[c].epss is None)
     assert not missing, f"no EPSS score cached for {missing}"
 
 
@@ -175,7 +178,7 @@ def real_scan():
         pytest.skip("real scan evidence not present")
     scan = parse_nmap_xml(REAL_SCAN)
     net, warnings = network_from_scan(scan, criticality={"192.168.56.102": 9},
-                                      known_cves=set(VULNS))
+                                      known_cves=OCTOBER)
     return scan, net, warnings
 
 

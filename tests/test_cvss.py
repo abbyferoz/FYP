@@ -74,9 +74,10 @@ def test_matches_nvd_published_score(cve):
 
 
 def test_every_cached_cve_is_scoreable():
-    """No CVE reaches the engine without a v3.1 vector we can parse."""
+    """No CVE reaches the engine without a vector we can parse: CVSS v3.x, or CVSS v2 for
+    CVEs NVD never rescored (O11; they arrive with `fetch_feeds --from-scan`)."""
     for v in VULNS.values():
-        assert v.vector.startswith("CVSS:3"), f"{v.cve_id} has vector {v.vector!r}"
+        assert v.vector.startswith(("CVSS:3", "AV:")), f"{v.cve_id} has vector {v.vector!r}"
         cvss.score(v.vector)
 
 
@@ -96,8 +97,9 @@ def test_roundup_is_the_spec_version_not_math_ceil():
 def test_exploitability_and_impact_are_bounded():
     for v in VULNS.values():
         s = cvss.score(v.vector)
-        assert 0 < s.exploitability <= cvss.MAX_EXPLOITABILITY
-        assert 0 <= s.impact <= 6.1          # 6.0 unchanged scope, ~6.05 changed
+        v3 = v.vector.startswith("CVSS:3")
+        assert 0 < s.exploitability <= cvss.max_exploitability(v.vector)
+        assert 0 <= s.impact <= (6.1 if v3 else 10.0)   # v3: 6.0 unchanged scope, ~6.05 changed
         assert 0 <= s.base <= 10
 
 

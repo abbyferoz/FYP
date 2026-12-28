@@ -12,7 +12,6 @@ from pathlib import Path
 import networkx as nx
 
 from apg.attackgraph import INTERNET, derive_attack_graph
-from apg.catalog import VULNS
 from apg.chokepoints import path_participation
 from apg.nmap_import import merge_scans, parse_nmap_xml
 from apg.paths import paths_to_all
@@ -22,11 +21,13 @@ SCAN_A = ROOT / "evidence/real_scan/metasploitable-vulners.xml"
 SCAN_B = ROOT / "tests/fixtures/lab2_rehearsal_scan_b.xml"
 ZONES = {"192.168.56.0/24": "dmz", "192.168.57.0/24": "internal"}
 VM1, VM2 = "192.168.56.102", "192.168.57.103"
+OCTOBER = {ln for ln in (ROOT / "tests/fixtures/october_catalog.txt").read_text().splitlines()
+           if ln.startswith("CVE-")}
 
 
 def build(scans, **kw):
     kw = {"zone_map": ZONES, "roles": {VM1: "web"},
-          "criticality": {VM1: 4, VM2: 9}, "known_cves": set(VULNS), **kw}
+          "criticality": {VM1: 4, VM2: 9}, "known_cves": OCTOBER, **kw}
     net, warnings = merge_scans(scans, **kw)
     return net, warnings, derive_attack_graph(net)
 
@@ -83,8 +84,8 @@ def test_dashboard_loader_merges_uploaded_files_with_their_vantages():
     files = [("scan-a-dmz.xml", SCAN_A.read_bytes()), ("scan-b-internal.xml", SCAN_B.read_bytes())]
     net, warnings = network_from_files(files, ZONES, {"scan-b-internal.xml": "dmz"},
                                        roles={VM1: "web"}, criticality={VM1: 4, VM2: 9},
-                                       known_cves=set(VULNS))
+                                       known_cves=OCTOBER)
     assert set(net.firewall) == {("internet", "dmz"), ("dmz", "internal")}
     assert derive_attack_graph(net).has_edge(VM1, VM2)
-    single, w1 = network_from_files(files[:1], ZONES, known_cves=set(VULNS))
+    single, w1 = network_from_files(files[:1], ZONES, known_cves=OCTOBER)
     assert any(w.startswith("Firewall policy was not supplied") for w in w1)

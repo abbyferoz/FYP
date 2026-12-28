@@ -41,14 +41,14 @@ Expected, abridged:
    │ "internet"   │        ├────────│ eth0 .56.102 │        │        │ ms2-internal │
    │ + NAT adapter│        │        │ eth1 .57.102 │────────┼────────│ eth0 .57.103 │
    └──────────────┘        │        └──────────────┘        │        └──────────────┘
-                     host .56.1                        host .57.1
+                     host .56.1                  (no host card here)
 ```
 
 | Machine | Adapter 1 | Adapter 2 | Role in SEVER |
 |---|---|---|---|
 | Kali | Host-only `lab-dmz` | NAT (internet, needed by the `vulners` script) | the attacker; scan vantage `internet` |
-| VM1 `ms2-dmz` (your existing Metasploitable 2) | Host-only `lab-dmz`, 192.168.56.102 | Host-only `lab-internal`, 192.168.57.102 | web server in the DMZ, criticality 4 |
-| VM2 `ms2-internal` (linked clone of VM1) | Host-only `lab-internal`, 192.168.57.103 | — | internal server, the crown jewel, criticality 9 |
+| VM1 `ms2-dmz` (your existing Metasploitable 2) | Host-only `lab-dmz`, 192.168.56.102 | **Internal Network** `lab-internal`, 192.168.57.102 | web server in the DMZ, criticality 4 |
+| VM2 `ms2-internal` (linked clone of VM1) | **Internal Network** `lab-internal`, 192.168.57.103 | — | internal server, the crown jewel, criticality 9 |
 
 Use the machine that ran the October scan. Metasploitable 2 is a 32-bit x86 image and
 does not run under VirtualBox on Apple-silicon Macs.
@@ -56,14 +56,16 @@ does not run under VirtualBox on Apple-silicon Macs.
 ## 2. Build it
 
 1. **Snapshot** Kali and VM1 first (right-click → Snapshots → Take).
-2. **Second host-only network.** In VirtualBox: File → Tools → Network Manager →
-   Host-only Networks → Create. Set IPv4 `192.168.57.1`, mask `255.255.255.0`, and
-   **turn its DHCP server off**. Your existing host-only network (192.168.56.0/24) is
-   `lab-dmz`. Use whatever names VirtualBox gives them; the subnets are what matter.
+2. **Networks.** Your existing host-only network (192.168.56.0/24) is `lab-dmz`; keep it. The
+   second network needs no setup: it is a VirtualBox **Internal Network**, created when you type
+   its name in step 4. Do **not** make it a second host-only network. Windows would then have a
+   card on it, and Kali's NAT adapter sends traffic through Windows, so Kali could reach VM2
+   without VM1. That would defeat the lab.
 3. **Clone VM1 into VM2.** Power VM1 off. Right-click → Clone → name `ms2-internal`,
    *Linked clone*, MAC policy **"Generate new MAC addresses for all network adapters"**.
-4. **Adapters.** VM1: Adapter 1 = Host-only `lab-dmz`, Adapter 2 = Host-only `lab-internal`.
-   VM2: Adapter 1 = Host-only `lab-internal`, every other adapter disabled.
+4. **Adapters.** VM1: Adapter 1 = Host-only `lab-dmz` (unchanged), Adapter 2 = enable, attached to
+   *Internal Network*, name `lab-internal`. VM2: Adapter 1 = *Internal Network*, name
+   `lab-internal`, every other adapter disabled. The name must be typed identically on both.
 5. **Fix interface names on VM2** (Ubuntu 8.04 pins the old MAC to `eth0`, so the clone's
    card would come up as `eth1`). Boot VM2, log in as `msfadmin` / `msfadmin`:
    ```
@@ -88,7 +90,8 @@ does not run under VirtualBox on Apple-silicon Macs.
    Then `sudo /etc/init.d/networking restart` on each and check with `ifconfig`.
    VM1 must show `eth0` 192.168.56.102 and `eth1` 192.168.57.102. VM2 must show `eth0`
    192.168.57.103. From VM1, `ping -c2 192.168.57.103` must succeed.
-7. **Note Kali's lab address:** `ip -4 addr` (the 192.168.56.x one). It is `KALI` below.
+7. **Note Kali's lab address and card:** `ip -4 -br addr`. Take the line with 192.168.56.x: its
+   address is `KALI` below (192.168.56.101 in October) and its name, normally `eth0`, is `LABCARD`.
 
 ## 3. Prove the segmentation (negative evidence)
 
@@ -96,21 +99,29 @@ From Kali, before any pivot:
 
 ```
 mkdir -p ~/lab2 && cd ~/lab2
+sudo ip route add 192.168.57.0/24 dev LABCARD                 # look for it on the lab wire
 ping -c2 -W2 192.168.57.103 | tee seg-check-ping.txt          # expect 100% packet loss
-sudo nmap -sn 192.168.57.0/24 -oX seg-check-from-kali.xml     # expect 0 hosts up
+sudo nmap -sn --exclude 192.168.57.102 -oX seg-check-from-kali.xml 192.168.57.0/24   # expect 0 hosts up
+sudo ip route del 192.168.57.0/24
 ```
 
 This is what makes the result meaningful: the attacker's position cannot see VM2.
 
+The temporary route matters. Without it these probes leave through Kali's NAT adapter and test the
+wrong network. VM1's second card (.102) is excluded because Linux answers for all of its addresses
+on any card, so VM1 itself would show up. (Checked on a simulated copy of this network, 28 Dec 2026:
+VM2 invisible here, visible in step 5, and there it saw only VM1's address.)
+
 ## 4. Scan A: from the attacker's position
 
 ```
-sudo nmap -sV --script vulners --exclude 192.168.56.1,KALI \
+sudo nmap -sV --script vulners --exclude 192.168.56.1,192.168.56.100,KALI \
      -oX scan-a-dmz.xml 192.168.56.0/24
 ```
 
-Expect one host, 192.168.56.102. The `--exclude` keeps the VirtualBox host (.1) and Kali
-itself out of the inventory.
+Expect one host, 192.168.56.102. The `--exclude` keeps the VirtualBox host (.1), VirtualBox's own
+DHCP server (normally .100) and Kali itself out of the inventory. If any other host appears, note its
+address and scan again with it excluded.
 
 ## 5. Scan B: through VM1 (the pivot)
 
@@ -144,8 +155,11 @@ is identical to running nmap on VM1, whose 2008-era software cannot run the `vul
 
 ## 6. Bring the files into the repository
 
-Copy `seg-check-ping.txt`, `seg-check-from-kali.xml`, `scan-a-dmz.xml` and
-`scan-b-internal.xml` into `evidence/lab2/`. Then fill in the checklist in
+On Kali run `cd ~/lab2 && python3 -m http.server 8000`, open `http://KALI:8000` in a browser on
+Windows, download the four files, then stop the server with Ctrl+C.
+
+Put `seg-check-ping.txt`, `seg-check-from-kali.xml`, `scan-a-dmz.xml` and
+`scan-b-internal.xml` in `evidence/lab2/`. Then fill in the checklist in
 `evidence/lab2/README.md`.
 
 ## 7. Add every CVE the scans reported to the catalogue (O11)
@@ -203,7 +217,8 @@ the importer now prints a warning and the pivot step disappears.
 | Symptom | Cause | Fix |
 |---|---|---|
 | VM2 has no network after cloning | udev pinned the old MAC to `eth0` | Step 2.5 |
-| A host `192.168.56.1` or `.57.1` appears | the VirtualBox host was scanned | the `--exclude` flags |
+| A host `192.168.56.1` or `.56.100` appears | VirtualBox's host card or DHCP server was scanned | the `--exclude` flags |
+| Kali can reach VM2 before the pivot | `lab-internal` was made a host-only network, or the step 3 route is missing | step 2.2, step 3 |
 | A host `192.168.57.102` appears | VM1's internal card was scanned | `--exclude 192.168.57.102` |
 | No step from VM1 to VM2, and a warning about zone `'...'` | `FILE=ZONE` does not match `--zone` | use the same name |
 | Scan B finds nothing | pivot not active, or VM1 has no `eth1` | re-check Step 5 and `ifconfig` on VM1 |
@@ -218,3 +233,13 @@ the importer now prints a warning and the pivot step disappears.
 - No identity data, so there are no credential-reuse steps.
 - Two machines, one path: this validates the pipeline on real multi-step reachability.
   It is not a measurement of SEVER's accuracy.
+
+## Problems met on 29 December 2026
+
+- **Kali had no 192.168.56.x address.** One saved NetworkManager connection was shared by both
+  cards, so connecting one dropped the other. Fix: give the lab card its own connection:
+  `sudo nmcli con add type ethernet ifname eth0 con-name lab-dmz ipv4.method manual ipv4.addresses 192.168.56.101/24 ipv6.method disabled`,
+  then `sudo nmcli con up lab-dmz`.
+- **The scan had no CVEs.** `vulners` needs the internet; Nmap warned "Unable to determine any DNS
+  servers". Fix: `sudo nmcli device connect eth1`, then check with `getent hosts vulners.com`.
+- **Do not count CVEs with `grep -c`.** It counts lines (756), not distinct CVEs (692). Use `scan_coverage`.

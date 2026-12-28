@@ -48,7 +48,7 @@ SEVER should then find `internet -> VM1 -> VM2` from two real scans.
 python -m scripts.import_scan evidence/real_scan/metasploitable-vulners.xml=internet tests/fixtures/lab2_rehearsal_scan_b.xml=dmz --zone 192.168.56.0/24=dmz --zone 192.168.57.0/24=internal --role 192.168.56.102=web --criticality 192.168.56.102=4 --criticality 192.168.57.103=9
 ```
 
-**After the scans**, copy the four files from Kali into `evidence\lab2\` and run these on
+**After the scans**, copy the four files from Kali into `evidence\lab2\` (LAB.md step 6 shows how) and run these on
 Windows. They replace the commands in LAB.md steps 7 and 8, which are written for Linux. Each
 one is a single line.
 
@@ -122,5 +122,5 @@ with the new test count filled in.
 ## 6. Ground rules
 
 - Branch from `sever-next`, not `main`. We merge into `main` once you have reviewed it.
-- Scan only the two lab VMs, on the host-only networks.
+- Scan only the two lab VMs, on the two lab networks.
 - Do not quote a number unless it is in `docs/EXPERIMENTS.md`.

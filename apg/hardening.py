@@ -90,6 +90,19 @@ def describe(c: Control) -> str:
     return f"remove reusable {c[1]} session on {c[2]}"
 
 
+def by_service(net, controls: Iterable[Control]) -> list[tuple[str, int, str, int]]:
+    """Group patches into the upgrades an administrator would do: (host, port, product, number
+    of CVE fixes it covers). A CVE reported on two services counts under both."""
+    want = {c for c in controls if is_patch(c)}
+    out = []
+    for h in sorted({c[0] for c in want}):
+        for s in sorted(net.hosts[h].services, key=lambda s: s.port):
+            n = sum((h, cve) in want for cve in set(s.cve_ids))
+            if n:
+                out.append((h, s.port, s.product or s.name, n))
+    return out
+
+
 def default_cost(c: Control) -> int:
     return 1
 

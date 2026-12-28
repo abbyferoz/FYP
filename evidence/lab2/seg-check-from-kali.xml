@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<?xml-stylesheet href="file:///usr/share/nmap/nmap.xsl" type="text/xsl"?>
+<!-- Nmap 7.98 scan initiated Tue Dec 29 01:06:02 2026 as: /usr/lib/nmap/nmap -sn -&#45;exclude 192.168.57.102 -oX seg-check-from-kali.xml 192.168.57.0/24 -->
+<nmaprun scanner="nmap" args="/usr/lib/nmap/nmap -sn -&#45;exclude 192.168.57.102 -oX seg-check-from-kali.xml 192.168.57.0/24" start="1798488362" startstr="Tue Dec 29 01:06:02 2026" version="7.98" xmloutputversion="1.05">
+<verbose level="0"/>
+<debugging level="0"/>
+<runstats><finished time="1798488373" timestr="Tue Dec 29 01:06:13 2026" summary="Nmap done at Tue Dec 29 01:06:13 2026; 255 IP addresses (0 hosts up) scanned in 10.78 seconds" elapsed="10.78" exit="success"/><hosts up="0" down="255" total="255"/>
+</runstats>
+</nmaprun>
