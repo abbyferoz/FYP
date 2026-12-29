@@ -143,13 +143,51 @@ exists. v2 and v3 scores are on different scales: probabilities divide each expl
 subscore by its own maximum (10.0 and 3.9), and CVSS-first orders mixed findings by their
 published base scores, which mixes two scales that were never calibrated against each other.
 
-## E3b — Multi-machine lab (O10) — PLANNED, not yet run
+## E3b — Two-machine lab (O10), run on 29 December 2026
 
-Procedure, pass criteria and evidence checklist: [`LAB.md`](LAB.md) and
-`evidence/lab2/README.md`. A rehearsal built from the E3 scan
-(`tests/test_lab_rehearsal.py`) fixes the expected outcome: one path
-`internet → VM1 → VM2`, no direct `internet → VM2` step, VM1 the top chokepoint.
-**No result is recorded here until the real scans are in `evidence/lab2/`.**
+Procedure: [`LAB.md`](LAB.md). Files and run record: `evidence/lab2/`. Two Metasploitable 2 machines
+in two subnets; Kali reaches the inner one only through the outer one.
+
+| | Result |
+|---|---|
+| Before the pivot | Kali finds no host in 192.168.57.0/24 (100% ping loss, 0 hosts up) |
+| CVEs reported | 692 distinct (456 scored with CVSS v3, 236 with v2, 20 without EPSS) |
+| Attack graph | 3 nodes, 2 edges, one path: internet → VM1 → VM2 |
+| SEVER-Cut, CVE patches | 337, all on VM1 = 7 service upgrades |
+
+**Plans by kind of fix** (`scripts/plan_fixes.py`; every plan checked by rebuilding the graph).
+Downtime cost: an upgrade on VM1 (criticality 4) costs 2, a rule 1.
+
+| Allowed | Only the public web site is needed | The web server also needs MySQL on VM2 |
+|---|---|---|
+| Upgrades only | 7 changes, downtime 14 | 7 changes, downtime 14 |
+| Rules only | **1 change, downtime 1** (VM2 accepts nothing from the DMZ) | impossible: MySQL is vulnerable and must stay open |
+| Upgrades + rules | 1 change, downtime 1 | **2 changes, downtime 3** (VM1 accepts only port 80; upgrade the web server) |
+
+For comparison, the KEV-or-EPSS-then-CVSS filter of Shimizu and Hashimoto (2026) marks 68 of VM1's
+692 CVEs as urgent, spread over all 7 services, so it does not shorten the upgrade list here.
+
+The rule also closes services the scan reports without any CVE (16 on VM1, one of them a root shell),
+which upgrades chosen by CVE do not touch.
+
+**Closed loop: the rule applied on VM2, then scanned again** (29 Dec, 04:54 to 05:14; LAB.md, step 8b).
+The predictions were written down before the scans.
+
+| Scan of VM2 through VM1 | Predicted | Open ports | Path in SEVER |
+|---|---|---:|---|
+| `scan-c0-before.xml` | path open | 23 | internet → VM1 → VM2, p 0.980 |
+| `scan-c1-blocked.xml`: VM2 drops everything from VM1 | path closed | 0 (1000 filtered) | none |
+| `scan-c2-mysql.xml`: the same, but MySQL allowed | path open, through MySQL | 1 (3306) | internet → VM1 → VM2, now by CVE-2008-0226 on MySQL |
+
+The third scan is also the control: MySQL answered through the same route, so the second scan was
+blocked by the rule and not by a broken connection. With MySQL needed, SEVER finds that no rule can
+finish the job and asks for one more change, the MySQL upgrade on VM2. That upgrade was not done:
+Metasploitable 2 has no current package for it.
+
+What this shows: reachability changed as predicted. No exploit was run, so the steps themselves stay
+modelled. The `vulners` data also moved: three hours after scan B, the same OpenSSH on VM2 had 34 more
+CVEs (CVE-2026-…), 726 distinct in all. They are not in our catalogue and are reported as dropped;
+OpenSSH was already on the upgrade list, so no plan changes. Scan results need a date.
 
 ## E4 — Multi-seed remediation comparison
 
@@ -216,6 +254,10 @@ graph-aware, 56.2 / 37.1 / 13.3 / 4.5 / 2.8% for CVSS-first and 97.4 / 83.6 / 58
 python -m scripts.scale_experiment --seeds 20
 python -m scripts.hardening_experiment --seeds 100
 python -m scripts.hardening_experiment --scale --seeds 20
+python -m scripts.mixed_experiment --seeds 100
+python -m scripts.mixed_experiment --stronger --seeds 100
+python -m scripts.mixed_experiment --scale
+python paper/figs_mixed.py
 python -m scripts.lateral_experiment          # needs requirements-research.txt
 ```
 
@@ -482,6 +524,76 @@ shift by a few networks between JAX versions; `requirements-research.txt` pins t
 
 Limitations: synthetic networks; the clue is one idealised feature; predicted-step probability
 0.5 × p̂ is our choice; one breach point per network; hygiene priced like a patch.
+
+## E8 — Upgrades, firewall rules and session changes in one exact plan (29 Dec 2026)
+
+`apg/mixed.py`, `scripts/mixed_experiment.py`. Raw output: `docs/results/E8_*.txt`, `E8e_*.txt`,
+`E8d_scale.txt`. 100 seeds per setting; networks with no route are left out. Intervals are 95%
+confidence intervals over networks. *Looseness* says how open the inside firewall is: 0 is the
+generator's own tight policy, 1 is flat inside. A rule means "only needed traffic"; what is needed
+is an assumption (`GENERATOR_NEEDS`). Every plan was checked by rebuilding the attack graph.
+
+**E8a — Does adding firewall rules help? Only if the inside firewall is loose.**
+Changes needed, upgrades only → upgrades + rules:
+
+| Looseness | Rate 0.35 | Saving | Rate 0.50 | Saving |
+|---|---|---|---|---|
+| 0 (tight) | 1.28 → 1.28 | 0.00 ± 0.00 | 1.67 → 1.66 | 0.01 ± 0.02 |
+| 0.25 | 2.25 → 1.85 | 0.40 ± 0.13 | 3.30 → 2.43 | 0.88 ± 0.21 |
+| 0.50 | 2.63 → 2.18 | 0.45 ± 0.13 | 3.60 → 2.71 | 0.89 ± 0.18 |
+| 0.75 | 2.68 → 2.29 | 0.39 ± 0.12 | 3.62 → 2.83 | 0.79 ± 0.16 |
+| 1 (flat) | 2.68 → 2.34 | 0.34 ± 0.12 | 3.62 → 2.88 | 0.74 ± 0.15 |
+
+Rules alone close every route in 1–32% of networks, because needed ports stay open. Session changes
+add almost nothing on top (at most 0.04 changes).
+
+**E8b — The saving depends on what a zone-wide rule costs** (looseness 0.5, downtime cost):
+
+| Assumption | Saving, rate 0.35 | Saving, rate 0.50 |
+|---|---:|---:|
+| Default: any rule costs 1 | 17.3% | 23.7% |
+| A rule for a whole zone costs 2 | 3.7% | 7.2% |
+| A rule for a whole zone costs 4, or only single-host rules exist | 1.8% | 0.8% |
+| No traffic is needed | 63.2% | 72.4% |
+| All allowed traffic is needed | 0.0% | 0.0% |
+
+So the claim is conditional: rules help when the inside is loosely segmented **and** one rule can
+protect a whole zone for about the effort of one upgrade.
+
+**E8c, E8e — Risk removed by the first k changes, RR(k)** (rate 0.50, looseness 0.5, 99 networks,
+300 Monte Carlo worlds; the measure used by CAPG-v2, Issa et al. 2026):
+
+| Strategy | k = 1 | k = 2 | k = 3 | k = 5 | Changes to close all | After clean-up | Exact minimum |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| SEVER, upgrades + rules | 19.9 ± 5.2 | **66.0 ± 5.7** | **95.4 ± 2.6** | **100.0** | **2.71** | 2.71 | 99/99 |
+| Greedy on expected loss, upgrades + rules | **25.3 ± 4.6** | 49.0 ± 4.7 | 63.6 ± 4.5 | 75.0 ± 4.9 | 7.45 | 4.31 | 47/99 |
+| Greedy on best route, upgrades + rules | 21.4 ± 4.8 | 48.4 ± 5.2 | 63.9 ± 4.5 | 78.8 ± 3.7 | 6.76 | 5.86 | 17/99 |
+| SEVER, upgrades only | 4.2 ± 3.5 | 21.4 ± 7.1 | 53.0 ± 9.3 | 96.0 ± 3.6 | 3.60 | 3.60 | 99/99 |
+| Greedy on expected loss, upgrades only | 13.9 ± 3.4 | 21.1 ± 4.7 | 28.6 ± 5.8 | 48.0 ± 7.6 | 9.62 | 5.14 | 81/99 |
+| CVSS-first, only findings on a route | 2.3 ± 2.2 | 6.2 ± 4.1 | 9.9 ± 4.9 | 14.1 ± 5.8 | 20.25 | 3.75 | 96/99 |
+| KEV-first | 2.8 ± 2.3 | 8.4 ± 4.5 | 10.1 ± 4.9 | 13.0 ± 5.5 | – | – | – |
+| CVSS-first | 2.3 ± 2.2 | 6.2 ± 4.1 | 9.9 ± 4.9 | 14.1 ± 5.8 | – | – | – |
+| EPSS-first | 0.0 ± 0.0 | 0.4 ± 0.5 | 2.0 ± 2.2 | 3.1 ± 3.0 | – | – | – |
+
+![Risk removed, and saving from rules](results/E8_mixed_fixes.png)
+
+Reading, including what does not favour us:
+- **For a single change, greedy is as good or better.** SEVER wins from the second change on, because
+  it aims at closing every route, and half a cut can remove little.
+- **For upgrades alone, exactness matters less than it seems.** The two simple lists we tried, once
+  unnecessary items are dropped, reach the exact minimum in 81 and 96 of 99 networks. With rules
+  allowed, the better greedy planner does so in 47 of 99. The exact method earns its place in the
+  mixed problem.
+- SEVER plans on the same model that judges it. Expected loss is not what it optimises, but it uses
+  the same steps and probabilities. This is not evidence about real attacks.
+- The greedy planner is our own implementation of the kind of method Babenko et al. (2026) describe,
+  not their code. It sees 100 sampled worlds, never the 300 used for judging.
+- KEV-first and the KEV+EPSS+CVSS chain (Shimizu and Hashimoto 2026) cannot show their strength here:
+  99–100% of the generator's findings pass that filter, because its catalogue is mostly KEV.
+
+**E8d — Time of the integer program** (rate 0.50, median of 5 networks): 42 hosts 11 ms; 1,276 hosts
+0.3 s; 6,376 hosts 4.7 s; 12,751 hosts 25 s. Peak memory of the whole process, one network each:
+89 MB, 133 MB (1,276 hosts) and 574 MB (12,751 hosts).
 
 ## Reproducing everything
 

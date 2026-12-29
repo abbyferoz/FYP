@@ -1,0 +1,51 @@
+
+E8a  vulnerability rate 0.5: exact cheapest plan as the internal firewall gets looser. Means over
+     networks that upgrades alone can close; saving = upgrades only minus upgrades + rules, paired,
+     mean +/- 95% CI
+     loose | routes | up only | rules only |      changes: up only -> up + rules -> all three |          saving |     downtime: up only -> up + rules -> all three |          saving | mix beats both
+      0.00 |     82 |  82/82  |    1/82    |           1.67 ->       1.66 ->     1.63   |  0.01 +/- 0.02  |           2.70 ->       2.50 ->     2.45   |  0.20 +/- 0.11  | 1/82
+      0.25 |     96 |  96/96  |   15/96    |           3.30 ->       2.43 ->     2.41   |  0.88 +/- 0.21  |           3.58 ->       2.69 ->     2.67   |  0.90 +/- 0.20  | 40/96
+      0.50 |     99 |  99/99  |   18/99    |           3.60 ->       2.71 ->     2.69   |  0.89 +/- 0.18  |           3.63 ->       2.77 ->     2.77   |  0.86 +/- 0.18  | 43/99
+      0.75 |    100 | 100/100 |   19/100   |           3.62 ->       2.83 ->     2.82   |  0.79 +/- 0.16  |           3.62 ->       2.85 ->     2.85   |  0.77 +/- 0.16  | 43/100
+      1.00 |    100 | 100/100 |   19/100   |           3.62 ->       2.88 ->     2.87   |  0.74 +/- 0.15  |           3.62 ->       2.88 ->     2.88   |  0.74 +/- 0.15  | 44/100
+     3006 plans rebuilt with the attack-graph engine: no crown jewel reachable after any of them
+
+E8c  vulnerability rate 0.5, looseness 0.0: risk reduction RR(k), % of expected loss removed,
+     mean +/- 95% CI over 82 networks (300 Monte Carlo worlds each); in brackets, networks with
+     no crown jewel reachable any more
+     strategy             |         k=1         |         k=2         |         k=3         |         k=4         |         k=5         |         k=10       
+     SEVER, all fixes     |  65.2 +/-  7.9 (37) |  96.3 +/-  2.9 (75) | 100.0 +/-  0.0 (82) | 100.0 +/-  0.0 (82) | 100.0 +/-  0.0 (82) | 100.0 +/-  0.0 (82)
+     SEVER, upgrades only |  46.4 +/- 10.8 (37) |  89.8 +/-  6.2 (72) | 100.0 +/-  0.0 (82) | 100.0 +/-  0.0 (82) | 100.0 +/-  0.0 (82) | 100.0 +/-  0.0 (82)
+     CVSS-first           |   3.1 +/-  2.7 ( 1) |   8.4 +/-  5.4 ( 5) |  12.6 +/-  6.2 ( 7) |  18.3 +/-  7.4 (11) |  25.8 +/-  8.6 (17) |  41.5 +/-  9.8 (29)
+     EPSS-first           |   0.1 +/-  0.1 ( 0) |   0.4 +/-  0.6 ( 0) |   2.0 +/-  2.6 ( 1) |   2.1 +/-  2.6 ( 1) |   3.3 +/-  3.5 ( 2) |   7.1 +/-  4.9 ( 4)
+     KEV-first            |   3.1 +/-  2.7 ( 1) |   9.3 +/-  5.4 ( 5) |  12.5 +/-  6.2 ( 7) |  19.3 +/-  7.7 (12) |  24.2 +/-  8.5 (16) |  58.0 +/-  9.8 (42)
+     KEV+EPSS+CVSS chain  |   1.4 +/-  2.4 ( 1) |   3.2 +/-  3.5 ( 2) |   5.8 +/-  4.8 ( 4) |   6.6 +/-  4.8 ( 4) |   7.0 +/-  4.8 ( 4) |  11.5 +/-  6.1 ( 7)
+     Random               |   2.2 +/-  2.6 ( 1) |   4.0 +/-  3.5 ( 2) |   5.5 +/-  4.3 ( 3) |   9.5 +/-  5.8 ( 6) |  11.0 +/-  6.2 ( 7) |  20.2 +/-  7.8 (13)
+     the KEV+EPSS+CVSS chain calls 3904 of 3919 findings urgent (100%): the
+     generator's catalogue is mostly KEV, so this filter and KEV-first cannot separate them here
+
+E8c  vulnerability rate 0.5, looseness 0.5: risk reduction RR(k), % of expected loss removed,
+     mean +/- 95% CI over 99 networks (300 Monte Carlo worlds each); in brackets, networks with
+     no crown jewel reachable any more
+     strategy             |         k=1         |         k=2         |         k=3         |         k=4         |         k=5         |         k=10       
+     SEVER, all fixes     |  21.9 +/-  5.0 ( 5) |  67.3 +/-  5.7 (37) |  95.6 +/-  2.6 (88) | 100.0 +/-  0.0 (99) | 100.0 +/-  0.0 (99) | 100.0 +/-  0.0 (99)
+     SEVER, upgrades only |   4.2 +/-  3.5 ( 3) |  21.4 +/-  7.1 (15) |  53.0 +/-  9.3 (48) |  80.5 +/-  7.6 (78) |  96.0 +/-  3.6 (94) | 100.0 +/-  0.0 (99)
+     CVSS-first           |   2.3 +/-  2.2 ( 1) |   6.2 +/-  4.1 ( 4) |   9.9 +/-  4.9 ( 6) |  11.7 +/-  5.2 ( 7) |  14.1 +/-  5.8 ( 9) |  20.1 +/-  6.6 (13)
+     EPSS-first           |   0.0 +/-  0.0 ( 0) |   0.4 +/-  0.5 ( 0) |   2.0 +/-  2.2 ( 1) |   2.1 +/-  2.2 ( 1) |   3.1 +/-  3.0 ( 2) |   7.5 +/-  4.5 ( 5)
+     KEV-first            |   2.8 +/-  2.3 ( 1) |   8.4 +/-  4.5 ( 5) |  10.1 +/-  4.9 ( 6) |  11.6 +/-  5.2 ( 7) |  13.0 +/-  5.5 ( 8) |  33.1 +/-  7.8 (23)
+     KEV+EPSS+CVSS chain  |   0.2 +/-  0.2 ( 0) |   0.7 +/-  0.6 ( 0) |   1.1 +/-  0.8 ( 0) |   1.7 +/-  1.2 ( 0) |   2.1 +/-  1.2 ( 0) |   5.6 +/-  3.1 ( 2)
+     Random               |   0.6 +/-  0.7 ( 0) |   1.9 +/-  2.1 ( 1) |   2.1 +/-  2.1 ( 1) |   2.2 +/-  2.1 ( 1) |   2.6 +/-  2.2 ( 1) |   6.4 +/-  3.6 ( 3)
+     the KEV+EPSS+CVSS chain calls 4664 of 4684 findings urgent (100%): the
+     generator's catalogue is mostly KEV, so this filter and KEV-first cannot separate them here
+
+E8b  Sensitivity, vulnerability rate 0.5, looseness 0.5: mean downtime cost of the cheapest plan, upgrades only -> upgrades + rules
+     assumption                                    | networks | upgrades only | + rules | saving | plans using a rule
+     default: rule 1, needed traffic protected     |       99 |          3.63 |    2.77 |  23.7% | 57/99
+     a rule for a whole zone costs 2               |       99 |          3.63 |    3.36 |   7.2% | 54/99
+     a rule for a whole zone costs 4               |       99 |          3.63 |    3.60 |   0.8% | 3/99
+     a rule for a whole zone costs 8               |       99 |          3.63 |    3.60 |   0.8% | 2/99
+     only rules for a single host allowed          |       99 |          3.63 |    3.60 |   0.8% | 2/99
+     every rule costs 2                            |       99 |          3.63 |    3.39 |   6.4% | 54/99
+     every rule costs 4                            |       99 |          3.63 |    3.63 |   0.0% | 1/99
+     no traffic is needed                          |       99 |          3.63 |    1.00 |  72.4% | 96/99
+     all allowed traffic is needed                 |       99 |          3.63 |    3.63 |   0.0% | 0/99

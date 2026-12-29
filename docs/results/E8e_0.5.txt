@@ -1,0 +1,22 @@
+
+E8e  vulnerability rate 0.5, looseness 0.0: baselines that know the attack graph, 82 networks,
+     300 Monte Carlo worlds. RR(k) in %, mean +/- 95% CI; then changes until every route is closed,
+     as chosen and after dropping unnecessary ones, and networks where that is the exact minimum
+     strategy                         |      k=1       |      k=2       |      k=3       |      k=4       |      k=5       |      k=10      | to close all | cleaned | minimum
+     SEVER, upgrades + rules          |  65.0 +/-  8.0 |  96.0 +/-  2.8 | 100.0 +/-  0.0 | 100.0 +/-  0.0 | 100.0 +/-  0.0 | 100.0 +/-  0.0 |         1.66 |    1.66 | 82/82
+     SEVER, upgrades only             |  46.4 +/- 10.8 |  89.8 +/-  6.2 | 100.0 +/-  0.0 | 100.0 +/-  0.0 | 100.0 +/-  0.0 | 100.0 +/-  0.0 |         1.67 |    1.67 | 82/82
+     Greedy loss, upgrades + rules    |  66.1 +/-  7.6 |  81.3 +/-  4.7 |  88.0 +/-  3.2 |  91.0 +/-  2.8 |  94.4 +/-  2.7 | 100.0 +/-  0.0 |         3.45 |    2.62 | 49/82
+     Greedy loss, upgrades only       |  52.6 +/-  9.6 |  60.2 +/-  9.1 |  73.2 +/-  8.2 |  84.5 +/-  6.5 |  96.9 +/-  2.9 | 100.0 +/-  0.0 |         2.71 |    1.70 | 80/82
+     Greedy best route, upgr. + rules |  65.2 +/-  7.9 |  81.3 +/-  4.8 |  88.1 +/-  3.2 |  91.8 +/-  2.8 |  94.9 +/-  2.4 | 100.0 +/-  0.0 |         3.37 |    3.16 | 41/82
+     CVSS-first, on a route only      |   3.1 +/-  2.7 |   8.4 +/-  5.4 |  12.6 +/-  6.2 |  18.3 +/-  7.4 |  25.8 +/-  8.6 |  45.0 +/-  9.9 |        12.98 |    1.98 | 68/82
+
+E8e  vulnerability rate 0.5, looseness 0.5: baselines that know the attack graph, 99 networks,
+     300 Monte Carlo worlds. RR(k) in %, mean +/- 95% CI; then changes until every route is closed,
+     as chosen and after dropping unnecessary ones, and networks where that is the exact minimum
+     strategy                         |      k=1       |      k=2       |      k=3       |      k=4       |      k=5       |      k=10      | to close all | cleaned | minimum
+     SEVER, upgrades + rules          |  19.9 +/-  5.2 |  66.0 +/-  5.7 |  95.4 +/-  2.6 | 100.0 +/-  0.0 | 100.0 +/-  0.0 | 100.0 +/-  0.0 |         2.71 |    2.71 | 99/99
+     SEVER, upgrades only             |   4.2 +/-  3.5 |  21.4 +/-  7.1 |  53.0 +/-  9.3 |  80.5 +/-  7.6 |  96.0 +/-  3.6 | 100.0 +/-  0.0 |         3.60 |    3.60 | 99/99
+     Greedy loss, upgrades + rules    |  25.3 +/-  4.6 |  49.0 +/-  4.7 |  63.6 +/-  4.5 |  70.6 +/-  4.7 |  75.0 +/-  4.9 |  93.7 +/-  3.5 |         7.45 |    4.31 | 47/99
+     Greedy loss, upgrades only       |  13.9 +/-  3.4 |  21.1 +/-  4.7 |  28.6 +/-  5.8 |  40.9 +/-  7.0 |  48.0 +/-  7.6 |  78.4 +/-  7.0 |         9.62 |    5.14 | 81/99
+     Greedy best route, upgr. + rules |  21.4 +/-  4.8 |  48.4 +/-  5.2 |  63.9 +/-  4.5 |  73.0 +/-  4.1 |  78.8 +/-  3.7 |  98.2 +/-  1.4 |         6.76 |    5.86 | 17/99
+     CVSS-first, on a route only      |   2.3 +/-  2.2 |   6.2 +/-  4.1 |   9.9 +/-  4.9 |  11.7 +/-  5.2 |  14.1 +/-  5.8 |  20.4 +/-  6.6 |        20.25 |    3.75 | 96/99

@@ -2,6 +2,22 @@
 
 ---
 
+## Upgrades, firewall rules and scripts in one plan — 2026-12-29
+
+- `apg/mixed.py`: exact plans that may mix service upgrades, firewall rules and session changes, by
+  integer programming. Needs `scipy`. ALGORITHM.md § 8b.
+- `apg/playbook.py`, `scripts/plan_fixes.py`, dashboard tab "Fix plan and script": Ansible playbook
+  and shell scripts from fixed templates. Applied and undone in a simulated copy of the lab.
+- `scripts/mixed_experiment.py`: E8, including greedy planners that know the attack graph.
+- `apg/generator.py: loosen_firewall`.
+- Fixed: after a firewall fix, a crown jewel with no open port vanished from the import and the tool
+  said "no crown jewel". It is now kept and shown as unreachable. Hosts named on the command line but
+  absent from every scan are reported.
+- `docs/LAB.md` step 8b: apply the fix on VM2 and scan again. **Run on the real machines on
+  29 December**: path open, closed by one rule, open again through MySQL, as predicted (E3b).
+
+---
+
 ## Cut correction, host classes, first push — 2026-12-27
 
 First push of everything since 27 October, on branch `sever-next`. `START_HERE_RAYYAN.md` says

@@ -212,6 +212,59 @@ the importer now prints a warning and the pivot step disappears.
 | Reachability came from 2 vantage points | first line of `== Assumptions and gaps` |
 | The patch comparison is no longer all-equal | `== Remediation comparison` |
 
+## 8b. Close the loop: apply SEVER's fix, scan again, path gone
+
+The plan is computed first, so the re-scan tests a prediction:
+
+```
+python -m scripts.plan_fixes evidence/lab2/scan-a-dmz.xml=internet evidence/lab2/scan-b-internal.xml=dmz \
+    --zone 192.168.56.0/24=dmz --zone 192.168.57.0/24=internal \
+    --role 192.168.56.102=web --criticality 192.168.56.102=4 --criticality 192.168.57.103=9 \
+    --needs internet:192.168.56.102:80
+```
+
+Prediction 1: with no traffic needed inside, one firewall rule on VM2 closes the path.
+Prediction 2: if the web server needs MySQL on VM2 (add `--needs dmz:192.168.57.103:3306`), a
+firewall rule alone cannot close it, because MySQL itself is vulnerable.
+
+The rule goes on **VM2**, not on VM1: an attacker who owns VM1 could remove a rule there.
+
+Turn the pivot on again (step 5: two commands on VM1, the route on Kali). Then:
+
+**Kali**, before the fix (about 30 s, expect 23 open ports):
+```
+sudo nmap -Pn -sV --script vulners -oX scan-c0-before.xml 192.168.57.103
+```
+**VM2**, block everything that comes from VM1:
+```
+sudo iptables -N SEVER
+sudo iptables -A SEVER -m state --state ESTABLISHED,RELATED -j RETURN
+sudo iptables -A SEVER -s 192.168.57.102 -j DROP
+sudo iptables -I INPUT 1 -j SEVER
+```
+**Kali** (3 to 5 minutes, because a blocked port gives no answer; expect "1000 filtered"):
+```
+sudo nmap -Pn -sV --script vulners -oX scan-c1-blocked.xml 192.168.57.103
+```
+**VM2**, now allow MySQL only:
+```
+sudo iptables -I SEVER 2 -s 192.168.57.102 -p tcp --dport 3306 -j RETURN
+sudo iptables -L SEVER -n
+```
+**Kali** (expect only 3306 open):
+```
+sudo nmap -Pn -sV --script vulners -oX scan-c2-mysql.xml 192.168.57.103
+```
+**VM2**, undo: `sudo iptables -D INPUT -j SEVER; sudo iptables -F SEVER; sudo iptables -X SEVER`
+(a reboot also removes the rules). Then undo the pivot as in step 5.
+
+`-Pn` matters: a VM2 that blocks everything also ignores ping, and Nmap would skip it as "down".
+Import each new scan in place of scan B. Pass criteria: c0 one path, c1 no path and
+"no open port was seen: 192.168.57.103", c2 one path again, through MySQL.
+
+The addresses are the ones VM2 sees: VM1 hides Kali's address (`MASQUERADE`), so everything the
+attacker sends through VM1 arrives from 192.168.57.102.
+
 ## 9. Traps
 
 | Symptom | Cause | Fix |

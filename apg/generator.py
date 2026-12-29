@@ -115,3 +115,21 @@ def generate_network(seed: int = 7, workstations: int = 30, web: int = 3, app: i
 
     return Network(hosts=hosts, users=users, sessions=sessions, admin_of=admin_of,
                    firewall=dict(FIREWALL))
+
+
+def loosen_firewall(net: Network, looseness: float, seed: int) -> Network:
+    """The same network with a more permissive internal firewall (E8). Every internal flow the policy
+    does not allow (source zone, target zone, port some host in the target zone listens on) is opened
+    with probability `looseness`: 0 leaves the network as it is, 1 makes the inside flat. What the
+    internet can reach never changes. The same seed opens nested sets as looseness grows."""
+    rng = random.Random(f"loose:{seed}")
+    ports: dict[str, set[int]] = {}
+    for h in net.hosts.values():
+        ports.setdefault(h.zone, set()).update(s.port for s in h.services)
+    fw = dict(net.firewall)
+    for src in sorted(ports):
+        for dst in sorted(ports):
+            for port in sorted(ports[dst]):
+                if rng.random() < looseness:
+                    fw[src, dst] = fw.get((src, dst), frozenset()) | {port}
+    return Network(net.hosts, net.users, net.sessions, net.admin_of, fw)

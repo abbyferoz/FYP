@@ -293,10 +293,39 @@ metrics). The baselines move, and the default host-name order flatters them: CVS
   internet. A different tie-break (for example, closest to the jewels) is a policy choice.
 - Best-route risk treats steps as independent and ignores how many alternative routes there
   are. That is why the Monte Carlo metric is reported alongside it.
-- Results are on **generated networks**. The real scan is still one host; these numbers say
-  nothing about real breaches.
+- Results are on **generated networks**, plus one real two-machine lab (EXPERIMENTS.md § E3b). These
+  numbers say nothing about real breaches.
 - Downtime costs (E6e) use three tiers by host criticality. The tiers are an assumption:
   a real deployment would take them from change-management data.
+
+---
+
+## 8b. Fixes that close many steps at once: upgrades, firewall rules, sessions together
+
+The min cut above needs every fix to sit in one place. A firewall rule does not: "zone corp may
+reach zone servers only on the ports the business needs" closes many steps on many hosts. The
+problem is then a minimum-cost **labelled cut** (each step carries the labels of the actions that
+close it), which is NP-hard in general. We have not shown that our special shape stays hard, and we
+do not need to: `apg/mixed.py` solves it exactly as an integer program (HiGHS).
+
+- Variables: x = 1 for each action taken, r = 1 for each node the attacker can hold (the internet,
+  hosts, and one hub per zone, so the size does not grow with the number of edges).
+- Minimise the total cost of the actions, subject to: r(internet) = 1, r(crown jewel) = 0, and for
+  each attack step r(target) ≥ r(origin) − (sum of the actions that close it).
+- For fixed actions the smallest r that fits is the set of nodes the attacker reaches, so the
+  program has a solution exactly when the actions cut every route.
+- A rule never blocks traffic the business declared as needed. A vulnerable service that must stay
+  reachable therefore has to be upgraded, and "block everything" is not an answer.
+
+Checks (`tests/test_mixed.py`): with upgrades only, the answer equals the min cut; on 60 small
+networks it equals brute force; every plan is applied to the network, the attack graph is rebuilt by
+the normal engine, and no crown jewel may be reachable; no plan contains an unnecessary change.
+Results: EXPERIMENTS.md § E8.
+
+`apg/playbook.py` turns a plan into an Ansible playbook and one shell script per host. The text
+comes from fixed templates, not from a language model. Names read from scan files are cleaned before
+they reach a script. Upgrades are automatic only where the package is known; session changes are
+always listed as manual steps.
 
 ---
 
@@ -328,7 +357,8 @@ uses fix costs as capacities.
 **"How do you 'block the door' if you don't patch?"**
 A fix removes its options from the graph (`blocked()`). The same removal models a
 compensating control (a firewall rule or a disabled service), and credential controls are
-first-class (`cred_cost=`).
+first-class (`cred_cost=`). Since 29 December firewall rules are planned directly, together with
+upgrades and session changes (Section 8b).
 
 ---
 

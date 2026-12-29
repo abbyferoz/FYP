@@ -1,0 +1,9 @@
+E8d  Integer program, all three kinds of fix, median of 5 networks (rate 0.50; servers and apps
+     grow with the workstations). The attack graph is not built.
+
+     hosts | variables | constraints | listing steps, ms | solving, ms
+        42 |       172 |         336 |                 1 |          11
+       256 |       994 |        2144 |                10 |         181
+      1276 |      4900 |       10713 |                56 |         284
+      6376 |     24387 |       53523 |               340 |        4733
+     12751 |     48822 |      107130 |               889 |       25375

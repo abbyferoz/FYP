@@ -20,8 +20,11 @@ from apg.chokepoints import path_participation
 from apg.generator import generate_network
 from apg.infragraph import build_infrastructure_graph
 from apg.hardening import availability_cost, describe, plan_hardening
+from apg.mixed import (FAMILIES, declared_needs, describe_action, downtime_cost, exact_plan,
+                       generator_needs, unit_cost)
 from apg.nmap_import import network_from_files
 from apg.paths import paths_to_all
+from apg.playbook import ansible_playbook, manual_steps, safe_name, shell_scripts
 from apg.remediation import baseline_risk, cvss_plan, greedy_plan, rank_single_patches
 
 ZONE_COLOR = {"internet": "#8b949e", "dmz": "#e3a008", "corp": "#3b82f6",
@@ -162,8 +165,8 @@ def render_graph(jewel: str, highlight: list[str], shown: list,
         components.html(html, height=540)
 
 
-tab_paths, tab_bottle, tab_patch, tab_kg, tab_data = st.tabs(
-    ["Attack paths", "Bottlenecks (how fixes are chosen)", "Strategy comparison",
+tab_paths, tab_bottle, tab_fix, tab_patch, tab_kg, tab_data = st.tabs(
+    ["Attack paths", "Bottlenecks (how fixes are chosen)", "Fix plan and script", "Strategy comparison",
      "Knowledge graph", "Vulnerability data"])
 
 with tab_paths:
@@ -279,6 +282,93 @@ with tab_bottle:
                 "intermediate hosts to act as chokepoints.")
     st.caption("Cost: relevance pruning O(V+E); dominators near-linear; minimum cut "
                "O(F·E′) for F fixes; each risk evaluation is one Dijkstra. See docs/ALGORITHM.md.")
+
+
+@st.cache_resource(show_spinner="Solving for the cheapest plan (exact)...")
+def fix_plans(_net, _needs, jewels: tuple[str, ...], downtime: bool, zone_rule: int, key: str):
+    cost = downtime_cost(_net, zone_rule=zone_rule) if downtime else (
+        lambda a: zone_rule if a[0] == "rule" and a[2].startswith("zone:") else unit_cost(a))
+    return {name: exact_plan(_net, jewels, _needs, kinds, cost) for name, kinds in FAMILIES.items()}
+
+
+def _flows(text: str) -> tuple[list[tuple[str, str, int]], list[str]]:
+    good, bad = [], []
+    for line in filter(None, map(str.strip, text.splitlines())):
+        parts = [x.strip() for x in line.split(":")]
+        if len(parts) == 3 and parts[1] in net.hosts and parts[2].isdigit():
+            good.append((parts[0], parts[1], int(parts[2])))
+        else:
+            bad.append(line)
+    return good, bad
+
+
+with tab_fix:
+    st.write("The cheapest set of changes that closes **every** attack path, when a change may be "
+             "a service upgrade, a firewall rule, or ending a reusable admin session. Solved "
+             "exactly as an integer program. A firewall rule here always means: allow only the "
+             "traffic the business needs from that zone, block the rest.")
+    f1, f2 = st.columns(2)
+    by_downtime = f1.radio("Minimise", ["Number of changes", "Downtime cost"]) == "Downtime cost"
+    zone_rule = f2.number_input(
+        "Cost of one rule protecting a whole zone", 1, 10, 1,
+        help="The plan depends on this number. At 1, a zone-wide rule counts as one change. If it "
+             "takes your team more work, raise it and see whether the plan stays the same.")
+    if source == "Synthetic network":
+        needs, zone_default = generator_needs(net), ""
+        st.caption("Needed traffic: the generator's own business flows (for example, web servers "
+                   "to their application servers).")
+    else:
+        flow_text = st.text_area("Needed traffic, never blocked (one zone:host:port per line)", "",
+                                 placeholder="internet:192.168.56.102:80")
+        flows, bad = _flows(flow_text)
+        zone_default = zone_text
+        if bad:
+            st.error(f"Not understood, so ignored: {', '.join(bad)}. Use zone:host:port with a scanned host.")
+        if not flows:
+            st.warning("No needed traffic given, so the plan may block everything. List what the "
+                       "business depends on before trusting it.")
+        needs = declared_needs(flows)
+    plans = fix_plans(net, needs, tuple(net.crown_jewels(min_crit)), by_downtime, int(zone_rule),
+                      key=f"{id(net)}{min_crit}{'' if source == 'Synthetic network' else flow_text}")
+    st.dataframe(pd.DataFrame([{
+        "kinds of fix allowed": name, "cost": f"{p.cost:g}" if p.status == "optimal" else "impossible",
+        "changes": len(p.actions) if p.status == "optimal" else None,
+        "plan": "; ".join(describe_action(a) for a in p.actions) if p.status == "optimal"
+                else "some needed or fixed step stays open"} for name, p in plans.items()]),
+        hide_index=True)
+
+    st.subheader("Remediation script")
+    possible = [n for n, p in plans.items() if p.status == "optimal"]
+    if not possible:
+        st.info("No combination of these fixes closes every path, so there is no script to write.")
+    else:
+        chosen = st.selectbox("Plan to script", possible, index=len(possible) - 1)
+        cidr_text = st.text_area(
+            "Addresses of each zone (one CIDR=zone per line)", zone_default,
+            help="The script needs real addresses. A machine that forwards traffic can show up at "
+                 "the target with a different address: add that one too.")
+        cidrs: dict[str, list[str]] = {}
+        for c, z in _pairs(cidr_text).items():
+            cidrs.setdefault(z.strip(), []).append(c.strip())
+        try:
+            actions = plans[chosen].actions
+            playbook = ansible_playbook(net, actions, needs, cidrs)
+            scripts = shell_scripts(net, actions, needs, cidrs)
+        except ValueError as e:
+            st.info(f"Fill in the addresses first: {e}.")
+        else:
+            st.download_button("Ansible playbook", playbook, "sever-playbook.yml", "text/yaml")
+            for h, text in scripts.items():
+                if h != "MANUAL_STEPS":
+                    st.download_button(f"Shell script for {h}", text, f"fix-{safe_name(h)}.sh", "text/plain")
+            by_hand = manual_steps(net, actions)
+            if by_hand:
+                st.write("The shell scripts leave these to you:\n" + "\n".join(f"- {m}" for m in by_hand))
+            with st.expander("Show the playbook"):
+                st.code(playbook, language="yaml")
+            st.caption("Written from fixed templates, not by a language model. Nothing is applied "
+                       "from here: review it, run it with --check, apply it, then scan again to "
+                       "confirm that the path is gone. IPv4 only.")
 
 
 with tab_patch:

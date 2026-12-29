@@ -257,9 +257,15 @@ def network_from_scan(scan: ScanResult,
     hosts: dict[str, Host] = {}
     dropped: set[str] = set()
 
+    named = set(roles or {}) | set(criticality or {})
+    closed: list[str] = []
     for sh in scan.hosts:
         if not sh.services:
-            continue                     # a host with no open ports has no attack surface
+            # No open port means no attack surface. A host the user named is still kept, so that a
+            # crown jewel that a firewall now hides shows up as unreachable, not as missing.
+            if not named & {sh.address, sh.id}:
+                continue
+            closed.append(sh.id)
         hid = sh.id
         if hid in hosts:                 # two hosts resolving to the same short name
             hid = f"{sh.id}-{sh.address.split('.')[-1]}"
@@ -289,7 +295,7 @@ def network_from_scan(scan: ScanResult,
 ))
         hosts[hid] = Host(id=hid, role=role, zone=zone, criticality=crit, services=services)
 
-    if not hosts:
+    if not any(h.services for h in hosts.values()):
         raise ValueError(f"No hosts with open ports in {scan.source}. "
                          "Did the scan run with -sV against live targets?")
 
@@ -301,6 +307,14 @@ def network_from_scan(scan: ScanResult,
             "measured; traffic between all other zone pairs is ASSUMED open on every "
             "observed port. This over-reports paths (the safe direction). Supply a "
             "policy, or scan from inside each zone and merge, to tighten it.")
+    if closed:
+        warnings.append(f"Scanned, but no open port was seen: {', '.join(closed)}. No attack step can "
+                        "reach such a host in the model, from the positions scanned.")
+    unseen = sorted(named - set(hosts) - {sh.address for sh in scan.hosts})
+    if unseen:
+        warnings.append(f"Named in --role or --criticality but in no scan: {', '.join(unseen)}. That is "
+                        "missing data, not a sign that the host is safe (nmap skips hosts that do not "
+                        "answer ping; use -Pn).")
     if not any(s.cve_ids for h in hosts.values() for s in h.services):
         warnings.append(
             "No CVEs found in the scan, so the attack graph will have no exploit edges. "

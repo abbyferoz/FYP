@@ -31,3 +31,12 @@ def test_weighted_costs_credential_controls_and_budget_do_not_break_it():
     next(s for s in at.slider if s.label == "Patch budget").set_value(1).run()
     assert not at.exception
     assert any("below the minimum cut" in w.value for w in at.warning)
+
+
+def test_fix_plan_tab_solves_and_writes_a_script():
+    at = AppTest.from_file(APP, default_timeout=180).run()
+    next(s for s in at.slider if s.label.startswith("Chance")).set_value(0.5).run()
+    next(t for t in at.text_area if t.label.startswith("Addresses of each zone")).set_value(
+        "10.0.1.0/24=dmz\n10.0.2.0/24=corp\n10.0.3.0/24=servers\n10.0.4.0/24=data").run()
+    assert not at.exception
+    assert any("SEVER fixes for" in c.value for c in at.code)

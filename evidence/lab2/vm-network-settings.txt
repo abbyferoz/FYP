@@ -1,0 +1,18 @@
+Output of VirtualBox's own tool on the lab laptop, 29 December 2026, 05:23 PKT (machines off).
+Disabled cards 3-8 (Metasploitable2) and 2-8 (ms2-internal) left out.
+
+> VBoxManage --version
+7.2.6r172322
+
+> VBoxManage list vms
+"linux" {ad8e143b-3ca5-425a-b12a-f8ef75b6046f}
+"kali" {43da5185-7c1a-44f2-9a7c-bbf20f70872e}
+"Metasploitable2" {1a55a839-2e30-4cde-a18a-d9412badc208}
+"ms2-internal" {28e79f2c-37b4-412f-a477-cb5987989bbc}
+
+> VBoxManage showvminfo "Metasploitable2" | findstr /C:"NIC "
+NIC 1:  MAC: 0800271190D7, Attachment: Host-only Interface 'VirtualBox Host-Only Ethernet Adapter', Cable connected: on
+NIC 2:  MAC: 080027742A06, Attachment: Internal Network 'lab-internal', Cable connected: on
+
+> VBoxManage showvminfo "ms2-internal" | findstr /C:"NIC "
+NIC 1:  MAC: 080027E9C328, Attachment: Internal Network 'lab-internal', Cable connected: on

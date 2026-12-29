@@ -8,8 +8,8 @@ Procedure: [`docs/LAB.md`](../../docs/LAB.md). Fill this in on the day; leave no
 |---|---|
 | Date and time of scans | 29 December 2026 (PKT): hidden-host check 01:06, scan A 01:06, scan B 01:40 |
 | Run by | Muhammad Rayyan Khan |
-| Host machine and OS | Windows laptop, 8 GB RAM; Windows version _to fill in_ |
-| VirtualBox version | _to fill in_ |
+| Host machine and OS | Windows laptop, 8 GB RAM; Windows version 10.0.26300.9974 (`ver`) |
+| VirtualBox version | 7.2.6r172322 |
 | Kali version, `nmap --version` | Kali: _to fill in_; Nmap 7.98 |
 | Kali lab address | 192.168.56.101 (eth0) |
 | VM1 addresses (eth0 / eth1) | 192.168.56.102 / 192.168.57.102 |
@@ -26,7 +26,10 @@ Procedure: [`docs/LAB.md`](../../docs/LAB.md). Fill this in on the day; leave no
 - [x] `import-output.txt` — output of the import command in LAB.md step 8
 - [x] `pivot-check-ping.txt` — once VM1 forwards traffic, Kali can reach VM2 (0% loss, ttl 63 = one hop)
 - [x] `vm1-ifconfig.png`, `vm2-ifconfig.png` — addresses of both machines
-- [ ] Screenshots of the VirtualBox adapter settings for VM1 and VM2
+- [x] `scan-c0-before.xml`, `scan-c1-blocked.xml`, `scan-c2-mysql.xml` — VM2 scanned through VM1 before the
+      firewall fix, with everything from VM1 blocked, and with only MySQL allowed (04:54, 04:57, 05:14)
+- [x] `import-c0-before.txt`, `import-c1-blocked.txt`, `import-c2-mysql.txt` — SEVER's output for each
+- [x] `vm-network-settings.txt` — VirtualBox's own listing: VM2 has one card, on the internal network only
 
 ## Pass criteria (tick only what the output shows)
 
@@ -51,6 +54,15 @@ Procedure: [`docs/LAB.md`](../../docs/LAB.md). Fill this in on the day; leave no
 | Paths to VM2 | 1 |
 | Most probable path probability and risk | 0.980 and 8.82 (vsftpd 2.3.4 backdoor, CVE-2011-2523, on each VM) |
 | Minimum cut (SEVER-Cut) | 337 CVE fixes = 7 service upgrades, all on VM1; 0 of 1 crown jewels reachable afterwards |
+
+## Closed loop (second session, same day)
+
+| | Before | All traffic from VM1 blocked on VM2 | Only MySQL allowed |
+|---|---|---|---|
+| Open ports on VM2, seen from VM1 | 23 | 0 | 1 |
+| Path to VM2 | yes | **no** | yes, through MySQL |
+
+Rules typed by hand on VM2, as in `docs/LAB.md` step 8b; removed afterwards by shutting down.
 
 ## Limits to state with these numbers
 
