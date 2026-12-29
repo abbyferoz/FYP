@@ -10,7 +10,7 @@ Procedure: [`docs/LAB.md`](../../docs/LAB.md). Fill this in on the day; leave no
 | Run by | Muhammad Rayyan Khan |
 | Host machine and OS | Windows laptop, 8 GB RAM; Windows version 10.0.26300.9974 (`ver`) |
 | VirtualBox version | 7.2.6r172322 |
-| Kali version, `nmap --version` | Kali: _to fill in_; Nmap 7.98 |
+| Kali version, `nmap --version` | Kali GNU/Linux Rolling (a rolling release has no fixed version number; used on 29 December 2026); Nmap 7.98 |
 | Kali lab address | 192.168.56.101 (eth0) |
 | VM1 addresses (eth0 / eth1) | 192.168.56.102 / 192.168.57.102 |
 | VM2 address | 192.168.57.103 |
